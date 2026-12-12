@@ -16,10 +16,14 @@
 - **Two Studio Modes (`Draw` & `Shape`)**:
   - **Draw Mode**: Smooth, corner-preserving air handwriting and freehand drawing (`refineFreehandPoints` trims pinch-release tail hooks and smooths curves without rounding sharp corners).
   - **Shape Mode**: Strictly geometric — rough freehand strokes snap on release to clean geometric shapes (**Line**, **Arrow**, **Circle**, **Ellipse**, **Triangle**, **Rectangle**, **Square**, **Diamond**, **Pentagon**, **Hexagon**, and **Star**) in aspect-ratio-corrected space (`src/drawing/shapeRecognizer.ts`).
-- **Steady Pinch & Alignment**:
-  - **One Euro Filter** (`src/tracking/smoothing.ts`) reduces hover jitter while keeping fast writing responsive, and resets on tracking loss so reacquiring a hand never draws a stray line.
-  - **Normalized Pinch Hysteresis** (`src/tracking/pinchDetector.ts`) normalizes thumb-to-index distance by palm size (aspect-ratio corrected) with separate start (`0.34`) and release (`0.48`) thresholds.
+- **Steady Pinch & Precision Alignment**:
+  - **Coupled 2D Radial One Euro Filter** (`src/tracking/smoothing.ts`) pairs isotropic radial velocity scaling (`beta: 16.0` in normalized coordinates) with a stationary tremor deadzone and single-frame outlier spike protection so curves stay silky at speed and steady at rest.
+  - **Asymmetric Normalized Pinch Hysteresis** (`src/tracking/pinchDetector.ts`) normalizes thumb-to-index distance by palm size (aspect-ratio corrected) with faster release responsiveness (`0.84`) to minimize release-tail hooks.
   - **Responsive Alignment** (`src/tracking/coordinates.ts`) maps raw landmarks to the mirrored or unmirrored `object-fit: cover` preview across desktop and portrait mobile viewports.
+- **Share Canvas (Split-Screen 2-Person Studio on Desktop & Phone)**:
+  - **Create / Join Rooms (Max 2 People)**: Create a room to generate a **6-digit numeric code**, scannable **QR code** (`qrcode` with `?room=XXXXXX` auto-join), and mobile-friendly invite share link. Strict **2/2 capacity enforcement** blocks a 3rd participant with a clear room-full message.
+  - **Split View & Co-Draw Modes**: Split the workspace side-by-side (**Your Board** + **Friend's Live Board** with live synced fingertip cursor) or switch to **Co-Draw** to merge strokes collaboratively onto one canvas. On phones, switch effortlessly between **Split View**, **Friend Canvas**, and **Chat** tabs.
+  - **Voice Mic, Mute Audio, Live Chat & Fun Extras**: Built-in WebRTC **Mic On / Mute Mic** and incoming **Audio Mute**, real-time text chat with a 1-tap **Show Drawing** snapshot button, floating emoji reactions (`✨`, `🔥`, `👏`, `😂`, `❤️`), a **Draw Prompt** generator, and a shared **60s** challenge timer.
 - **Mobile-Ready & Performance-Optimized**:
   - **Zero Redundant Inference**: Skips MediaPipe inference when `video.currentTime` has not advanced, cutting CPU/GPU load on 60Hz/120Hz screens with 30fps cameras.
   - **Offscreen Stroke Cache & Discrete UI State**: Finished strokes are cached on an offscreen canvas (`committedCacheRef`), and React state updates only on discrete status transitions (`Standby` / `Hovering` / `Drawing`).
@@ -62,6 +66,7 @@ npm run preview
 - **Pinch to draw. Release to move.** — Pinch thumb tip and index fingertip together to paint; release to lift the brush.
 - **Ink & Size** — Pick a preset color swatch, open the custom `+` color picker, and adjust brush size (`4px`–`32px`). Existing strokes preserve their original color and size.
 - **Viewfinder Bar & Fullscreen Dock** — Switch between **Draw** and **Shape** modes, toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), select cameras when multiple inputs are connected, take a **Snapshot**, or enter **Fullscreen** for the centered 3-symbol camera bar (**Flip** / **Camera Shutter** / **Mode**) and collapsible **Options** slider.
+- **Share Canvas** — Click **Share Canvas** in the toolbar to split the screen, create a 2-person room with a **6-digit code & QR code** (or join via code/QR scan on phone), toggle **Mic / Mute Audio**, send **Live Chat** messages, tap **Show Drawing** to share a canvas card, and use **Reactions**, **Prompts**, or the **60s Timer**.
 - **Keyboard Shortcuts**:
   - `Cmd/Ctrl + Z` — Undo Last Stroke
   - `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y` — Redo

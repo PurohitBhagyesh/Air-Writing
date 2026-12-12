@@ -24,6 +24,7 @@ import { createMediaPipeHandTracker, type HandLandmarkDetector } from '../tracki
 import { matchHandsToChannels } from '../tracking/multiHandMatcher';
 import { HAND_LANDMARK, PinchDetector } from '../tracking/pinchDetector';
 import { PointSmoother } from '../tracking/smoothing';
+import type { RemoteCursorPayload } from '../collab/types';
 import type {
   BrushSettings,
   CameraDeviceOption,
@@ -37,6 +38,7 @@ import type {
   HandCursorSnapshot,
   NormalizedLandmark,
   Point,
+  Stroke,
   StudioSettings,
   TrackingSnapshot,
   TrackingUiStatus,
@@ -153,11 +155,15 @@ function normalizeDetectedInput(input: MockLandmarksInput): DetectedHandInput[] 
 export interface UseAirWritingControllerOptions {
   initialColor: string;
   initialSize: number;
+  onCommittedStrokesChange?: (strokes: Stroke[]) => void;
+  onLocalCursorFrame?: (payload: RemoteCursorPayload) => void;
 }
 
 export function useAirWritingController({
   initialColor,
   initialSize,
+  onCommittedStrokesChange,
+  onLocalCursorFrame,
 }: UseAirWritingControllerOptions) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fullscreenHostRef = useRef<HTMLDivElement | null>(null);
@@ -190,6 +196,16 @@ export function useAirWritingController({
   const modeRef = useRef<DrawingMode>(mode);
   const studioRef = useRef<StudioSettings>(studio);
   const uiStatusRef = useRef<TrackingUiStatus>(EMPTY_UI_STATUS);
+  const onCommittedStrokesChangeRef = useRef(onCommittedStrokesChange);
+  const onLocalCursorFrameRef = useRef(onLocalCursorFrame);
+
+  useEffect(() => {
+    onCommittedStrokesChangeRef.current = onCommittedStrokesChange;
+    onLocalCursorFrameRef.current = onLocalCursorFrame;
+  }, [onCommittedStrokesChange, onLocalCursorFrame]);
+
+  const extraStrokesRef = useRef<Stroke[]>([]);
+  const extraCursorRef = useRef<RemoteCursorPayload | null>(null);
 
   const updateBrush = useCallback((next: BrushSettings) => {
     brushRef.current = next;
@@ -332,6 +348,12 @@ export function useAirWritingController({
       if (typeof ctx.drawImage === 'function' && strokes.length > 0) {
         ctx.drawImage(cache.canvas, 0, 0, width, height);
       }
+      for (const extra of extraStrokesRef.current) {
+        drawSingleStroke(ctx, extra, width, height);
+      }
+      if (extraCursorRef.current?.activeStroke) {
+        drawSingleStroke(ctx, extraCursorRef.current.activeStroke, width, height);
+      }
       if (modeRef.current === 'draw') {
         if (activeStrokes.hand1) {
           drawSingleStroke(ctx, activeStrokes.hand1, width, height);
@@ -345,7 +367,7 @@ export function useAirWritingController({
 
     renderStrokesToCanvas(
       ctx,
-      strokes,
+      [...strokes, ...extraStrokesRef.current],
       modeRef.current === 'draw' ? activeStrokes : null,
       width,
       height
@@ -372,6 +394,25 @@ export function useAirWritingController({
         activeStrokes: strokeStateRef.current.activeStrokes,
       }
     );
+
+    const remote = extraCursorRef.current;
+    if (remote?.handDetected && remote.cursor) {
+      const rx = remote.cursor.x * width;
+      const ry = remote.cursor.y * height;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(rx, ry, remote.isPinching ? 8 : 11, 0, Math.PI * 2);
+      ctx.fillStyle = remote.isPinching ? remote.color : 'rgba(238, 244, 236, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = remote.isPinching ? '#eef4ec' : remote.color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#072b2c';
+      ctx.font = '600 10px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText('F', rx - 3, ry + 3);
+      ctx.restore();
+    }
   }, []);
 
   const syncCanvasResolution = useCallback(() => {
@@ -433,6 +474,7 @@ export function useAirWritingController({
       commitEndedStroke();
       syncStrokeCounts();
       redrawArtwork();
+      onCommittedStrokesChangeRef.current?.(strokeStateRef.current.strokes);
     }
 
     smoothersRef.current.hand1.reset();
@@ -445,6 +487,14 @@ export function useAirWritingController({
       trackingRef.current = EMPTY_TRACKING;
       syncUiStatus(EMPTY_TRACKING);
     }
+    onLocalCursorFrameRef.current?.({
+      handDetected: false,
+      isPinching: false,
+      cursor: null,
+      color: brushRef.current.color,
+      size: brushRef.current.size,
+      activeStroke: null,
+    });
     redrawCursor(EMPTY_TRACKING);
   }, [commitEndedStroke, redrawArtwork, redrawCursor, syncStrokeCounts, syncUiStatus]);
 
@@ -510,6 +560,7 @@ export function useAirWritingController({
       };
 
       let artworkDirty = false;
+      let committedDirty = false;
       const nextAnchors: Record<HandChannelId, Point | null> = { hand1: null, hand2: null };
 
       for (const channel of channels) {
@@ -518,6 +569,7 @@ export function useAirWritingController({
           if (strokeStateRef.current.activeStrokes[channel]) {
             commitEndedStroke(channel);
             artworkDirty = true;
+            committedDirty = true;
           }
           smoothersRef.current[channel].reset();
           pinchDetectorsRef.current[channel].reset();
@@ -575,6 +627,7 @@ export function useAirWritingController({
         } else if (strokeStateRef.current.activeStrokes[channel]) {
           commitEndedStroke(channel);
           artworkDirty = true;
+          committedDirty = true;
         }
       }
 
@@ -600,6 +653,20 @@ export function useAirWritingController({
 
       trackingRef.current = snapshot;
       syncUiStatus(snapshot);
+
+      if (committedDirty) {
+        onCommittedStrokesChangeRef.current?.(strokeStateRef.current.strokes);
+      }
+
+      onLocalCursorFrameRef.current?.({
+        handDetected: snapshot.handDetected,
+        isPinching: snapshot.isPinching,
+        cursor: snapshot.cursor,
+        color: brushRef.current.color,
+        size: brushRef.current.size,
+        activeStroke:
+          strokeStateRef.current.activeStrokes[primaryHand.handId] ?? null,
+      });
 
       if (artworkDirty) {
         syncStrokeCounts();
@@ -865,29 +932,46 @@ export function useAirWritingController({
     strokeStateRef.current = undoLastStroke(strokeStateRef.current);
     syncStrokeCounts();
     redrawArtwork();
+    onCommittedStrokesChangeRef.current?.(strokeStateRef.current.strokes);
   }, [redrawArtwork, syncStrokeCounts]);
 
   const redo = useCallback(() => {
     strokeStateRef.current = redoLastStroke(strokeStateRef.current);
     syncStrokeCounts();
     redrawArtwork();
+    onCommittedStrokesChangeRef.current?.(strokeStateRef.current.strokes);
   }, [redrawArtwork, syncStrokeCounts]);
 
   const clearCanvas = useCallback(() => {
     strokeStateRef.current = clearAllStrokes();
     syncStrokeCounts();
     redrawArtwork();
+    onCommittedStrokesChangeRef.current?.(strokeStateRef.current.strokes);
   }, [redrawArtwork, syncStrokeCounts]);
 
+  const setRemoteOverlay = useCallback(
+    (strokes: Stroke[], cursor: RemoteCursorPayload | null) => {
+      extraStrokesRef.current = strokes;
+      extraCursorRef.current = cursor;
+      redrawArtwork();
+      redrawCursor(trackingRef.current);
+    },
+    [redrawArtwork, redrawCursor]
+  );
+
+  const getLocalStrokes = useCallback(() => strokeStateRef.current.strokes, []);
+  const getCanvasSize = useCallback(() => containerSizeRef.current, []);
+
   const getCommittedStrokesForExport = useCallback(() => {
+    const extras = extraStrokesRef.current;
     if (modeRef.current === 'shape') {
-      return strokeStateRef.current.strokes;
+      return [...strokeStateRef.current.strokes, ...extras];
     }
     const extraActive = [
       strokeStateRef.current.activeStrokes.hand1,
       strokeStateRef.current.activeStrokes.hand2,
     ].filter((s): s is NonNullable<typeof s> => s !== null && s.points.length > 0);
-    return [...strokeStateRef.current.strokes, ...extraActive];
+    return [...strokeStateRef.current.strokes, ...extras, ...extraActive];
   }, []);
 
   const downloadPng = useCallback(async () => {
@@ -1124,5 +1208,9 @@ export function useAirWritingController({
     downloadPng,
     copyPng,
     saveSnapshot,
+    setRemoteOverlay,
+    getLocalStrokes,
+    getCanvasSize,
+    syncCanvasResolution,
   };
 }

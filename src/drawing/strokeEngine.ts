@@ -726,6 +726,34 @@ export function renderExportCanvas(
   return canvas;
 }
 
+export function renderSharePreviewDataUrl(
+  strokes: readonly Stroke[],
+  aspectWidth: number,
+  aspectHeight: number
+): string {
+  const safeW = Math.max(1, aspectWidth);
+  const safeH = Math.max(1, aspectHeight);
+  const targetWidth = 640;
+  const targetHeight = Math.max(180, Math.round((safeH / safeW) * targetWidth));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#072b2c';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    renderStrokesToCanvas(ctx, strokes, null, targetWidth, targetHeight);
+  }
+
+  try {
+    return canvas.toDataURL('image/webp', 0.86);
+  } catch {
+    return canvas.toDataURL('image/png');
+  }
+}
+
 export async function renderExportPngBlob(
   strokes: readonly Stroke[],
   aspectWidth: number,

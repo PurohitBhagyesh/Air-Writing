@@ -965,4 +965,83 @@ test.describe('Air Writing End-to-End Demo', () => {
       expect(metrics.stageW).toBeGreaterThanOrEqual(metrics.innerWidth - 1);
     }
   });
+
+  test('supports Share Canvas split-screen, 6-digit code & QR invite, max-2 enforcement, chat, show drawing, audio mute, and phone layout', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1360, height: 860 },
+      permissions: ['camera', 'microphone'],
+    });
+
+    const hostPage = await context.newPage();
+    await hostPage.goto('/');
+
+    await hostPage.getByTestId('share-canvas-toggle').click();
+    const hostPanel = hostPage.getByTestId('share-room-panel');
+    await expect(hostPanel).toBeVisible();
+
+    // Split workspace shows both local canvas and Share Canvas panel side by side
+    const splitBoxes = await hostPage.evaluate(() => {
+      const local = document.querySelector('.local-stage-pane')?.getBoundingClientRect();
+      const share = document.querySelector('.share-panel')?.getBoundingClientRect();
+      return {
+        localX: local?.x ?? 0,
+        localRight: (local?.x ?? 0) + (local?.width ?? 0),
+        shareX: share?.x ?? 0,
+      };
+    });
+    expect(splitBoxes.localRight).toBeLessThanOrEqual(splitBoxes.shareX + 2);
+
+    await hostPage.getByTestId('create-room-btn').click();
+    await expect(hostPage.getByTestId('room-capacity-badge')).toHaveText('1/2 Open');
+
+    const code = (await hostPage.getByTestId('room-code-display').innerText()).trim();
+    expect(code).toMatch(/^\d{6}$/);
+
+    const qrSrc = await hostPanel.locator('.share-qr-img').getAttribute('src');
+    expect(qrSrc).toContain('data:image/png;base64,');
+
+    // Second participant joins via QR URL (?room=CODE) on a mobile viewport
+    const guestPage = await context.newPage();
+    await guestPage.setViewportSize({ width: 390, height: 844 });
+    await guestPage.goto(`/?room=${code}`);
+
+    await expect(guestPage.getByTestId('share-room-panel')).toBeVisible();
+    await expect(guestPage.getByTestId('room-capacity-badge')).toHaveText('2/2 Live');
+    await expect(hostPage.getByTestId('room-capacity-badge')).toHaveText('2/2 Live');
+
+    // Mobile overflow check in Share Canvas Split View
+    const mobileOverflow = await guestPage.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    );
+    expect(mobileOverflow).toBe(true);
+
+    // Third participant trying to join the same 6-digit code is rejected (max 2)
+    const thirdPage = await context.newPage();
+    await thirdPage.goto('/');
+    await thirdPage.getByTestId('share-canvas-toggle').click();
+    await thirdPage.getByTestId('join-code-input').fill(code);
+    await thirdPage.getByTestId('join-room-btn').click();
+    await expect(thirdPage.getByRole('alert')).toContainText('Room is full');
+    await thirdPage.close();
+
+    // Audio Speaker Mute toggle & Mic toggle check
+    const speakerBtn = hostPage.getByTestId('room-speaker-btn');
+    await expect(speakerBtn).toHaveText(/Audio On/);
+    await speakerBtn.click();
+    await expect(speakerBtn).toHaveText(/Audio Muted/);
+
+    // Guest sends chat message and Host shares current drawing snapshot into chat
+    await guestPage.getByRole('tab', { name: /Chat/ }).click();
+    await guestPage.getByTestId('room-chat-input').fill('Ready to draw!');
+    await guestPage.getByTestId('room-chat-send').click();
+
+    await expect(hostPage.getByTestId('room-chat-messages')).toContainText('Ready to draw!');
+
+    await hostPage.getByTestId('show-drawing-btn').click();
+    await expect(guestPage.getByTestId('room-chat-messages').locator('.chat-drawing-img')).toBeVisible();
+
+    await context.close();
+  });
 });

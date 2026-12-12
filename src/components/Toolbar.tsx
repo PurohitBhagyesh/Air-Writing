@@ -1,4 +1,4 @@
-import { Copy, Download, Redo2, Trash2, Undo2, Video, VideoOff } from 'lucide-react';
+import { Copy, Download, Redo2, Share2, Trash2, Undo2, Video, VideoOff } from 'lucide-react';
 import { useId } from 'react';
 import type { BrushSettings, CameraStatus } from '../tracking/types';
 import { BrushColorControl } from './BrushColorControl';
@@ -8,6 +8,9 @@ export interface ToolbarProps {
   brush: BrushSettings;
   hasArtwork: boolean;
   canRedo: boolean;
+  isShareOpen: boolean;
+  roomParticipantCount: number;
+  onToggleShare: () => void;
   onStartCamera: () => void;
   onStopCamera: () => void;
   onBrushChange: (next: BrushSettings) => void;
@@ -23,6 +26,9 @@ export function Toolbar({
   brush,
   hasArtwork,
   canRedo,
+  isShareOpen,
+  roomParticipantCount,
+  onToggleShare,
   onStartCamera,
   onStopCamera,
   onBrushChange,
@@ -130,6 +136,19 @@ export function Toolbar({
         >
           <Download size={16} strokeWidth={1.5} aria-hidden="true" />
           Download PNG
+        </button>
+        <button
+          type="button"
+          className={`btn ${isShareOpen ? 'btn-chip is-active' : 'btn-primary'}`}
+          aria-pressed={isShareOpen}
+          onClick={onToggleShare}
+          data-testid="share-canvas-toggle"
+        >
+          <Share2 size={16} strokeWidth={1.5} aria-hidden="true" />
+          Share Canvas
+          {roomParticipantCount > 0 && (
+            <span className="toolbar-room-badge">{roomParticipantCount}/2</span>
+          )}
         </button>
       </div>
     </section>

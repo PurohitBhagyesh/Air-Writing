@@ -384,10 +384,29 @@
   border: 1px solid var(--border-hairline);
 }
 
+.viewfinder-bar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
 .viewfinder-bar-label {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-muted);
+}
+
+.camera-select {
+  min-block-size: 36px;
+  max-inline-size: 220px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--mint-raised);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .viewfinder-bar-controls {

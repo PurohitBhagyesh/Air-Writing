@@ -1,5 +1,16 @@
 import type { CameraErrorInfo } from './types';
 
+export function createCameraDisconnectedError(): CameraErrorInfo {
+  return {
+    kind: 'camera-disconnected',
+    title: 'Camera disconnected',
+    message:
+      'Your webcam stream stopped unexpectedly. Any strokes you already drew were preserved.',
+    recoveryHint:
+      'Reconnect your camera or check system privacy settings, then select Try Again.',
+  };
+}
+
 export function mapCameraError(error: unknown): CameraErrorInfo {
   const name =
     error instanceof DOMException || error instanceof Error ? error.name : '';

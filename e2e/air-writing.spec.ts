@@ -527,4 +527,107 @@ test.describe('Air Writing End-to-End Demo', () => {
     expect(centerGridAlpha).toBe(0);
     await page.getByRole('button', { name: 'Stop Camera' }).click();
   });
+
+  test('supports camera switcher, Snapshot composite export, and graceful track disconnect recovery', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const win = window as unknown as {
+        __requestedDeviceIds: Array<string | undefined>;
+        __activeTracks: MediaStreamTrack[];
+      };
+      win.__requestedDeviceIds = [];
+      win.__activeTracks = [];
+
+      const fakeGetUserMedia = async (constraints?: MediaStreamConstraints) => {
+        const videoConstraint = constraints?.video as MediaTrackConstraints | undefined;
+        const deviceId =
+          typeof videoConstraint?.deviceId === 'object' && 'exact' in videoConstraint.deviceId
+            ? String(videoConstraint.deviceId.exact)
+            : undefined;
+        win.__requestedDeviceIds.push(deviceId);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 360;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = deviceId === 'cam-2' ? '#1e293b' : '#0f172a';
+        ctx.fillRect(0, 0, 640, 360);
+        const stream = canvas.captureStream(30);
+        win.__activeTracks = stream.getVideoTracks();
+        return stream;
+      };
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: fakeGetUserMedia,
+          enumerateDevices: async () => [
+            { kind: 'videoinput', deviceId: 'cam-1', label: 'Studio FaceTime HD' },
+            { kind: 'videoinput', deviceId: 'cam-2', label: 'Desk USB Camera' },
+          ],
+        },
+      });
+    });
+
+    await page.goto('/');
+    await page.evaluate(() => {
+      let currentFrame: SyntheticLandmark[] | null = null;
+      (
+        window as unknown as { __setSingleFrame?: (f: SyntheticLandmark[] | null) => void }
+      ).__setSingleFrame = (f) => {
+        currentFrame = f;
+      };
+      window.__AIR_WRITING_TEST_BRIDGE__?.setMockLandmarksProvider(() => currentFrame);
+    });
+
+    await page.getByRole('button', { name: 'Start Camera' }).first().click();
+    await expect(page.getByRole('button', { name: 'Stop Camera' })).toBeVisible();
+
+    // Camera switcher appears when multiple video inputs exist
+    const select = page.getByLabel('Select camera');
+    await expect(select).toBeVisible();
+    await select.selectOption('cam-2');
+
+    const requested = await page.evaluate(
+      () => (window as unknown as { __requestedDeviceIds: Array<string | undefined> }).__requestedDeviceIds
+    );
+    expect(requested).toContain('cam-2');
+
+    // Draw one stroke
+    const pts = interpolateLine(0.3, 0.4, 0.7, 0.4, 8);
+    for (const pt of pts) {
+      const frame = makeHandFrame(pt.x, pt.y, true);
+      await page.evaluate((f) => {
+        (
+          window as unknown as { __setSingleFrame: (x: SyntheticLandmark[] | null) => void }
+        ).__setSingleFrame(f);
+        window.__AIR_WRITING_TEST_BRIDGE__?.processLandmarks(f, performance.now());
+      }, frame);
+      await page.waitForTimeout(16);
+    }
+    const releaseFrame = makeHandFrame(0.7, 0.4, false);
+    await page.evaluate((f) => {
+      (
+        window as unknown as { __setSingleFrame: (x: SyntheticLandmark[] | null) => void }
+      ).__setSingleFrame(f);
+      window.__AIR_WRITING_TEST_BRIDGE__?.processLandmarks(f, performance.now());
+    }, releaseFrame);
+    await expect(page.getByTestId('stroke-count')).toHaveText('1');
+
+    // Snapshot downloads composite PNG
+    const snapPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Snapshot' }).click();
+    const snapDownload = await snapPromise;
+    expect(snapDownload.suggestedFilename()).toMatch(/^air-writing-snapshot-.*\.png$/);
+
+    // Unexpected camera disconnect preserves drawn strokes and shows recovery UI
+    await page.evaluate(() => {
+      const tracks = (window as unknown as { __activeTracks: MediaStreamTrack[] }).__activeTracks;
+      tracks[0]?.dispatchEvent(new Event('ended'));
+    });
+
+    await expect(page.getByRole('alert')).toContainText('Camera disconnected');
+    await expect(page.getByTestId('stroke-count')).toHaveText('1');
+  });
 });

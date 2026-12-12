@@ -3,10 +3,13 @@ import {
   appendStrokePoint,
   beginStroke,
   clearAllStrokes,
+  copyArtworkPngToClipboard,
   createInitialStrokeState,
+  drawSingleStroke,
   endAllActiveStrokes,
   endStroke,
   exportArtworkPng,
+  exportStudioSnapshotPng,
   getActiveStrokeCount,
   hasAnyActiveStroke,
   redoLastStroke,
@@ -15,7 +18,7 @@ import {
   undoLastStroke,
   type StrokeEngineState,
 } from '../drawing/strokeEngine';
-import { mapCameraError } from '../tracking/cameraErrors';
+import { createCameraDisconnectedError, mapCameraError } from '../tracking/cameraErrors';
 import { isPointInsideCanvas, mapVideoLandmarkToCanvas } from '../tracking/coordinates';
 import { createMediaPipeHandTracker, type HandLandmarkDetector } from '../tracking/handTracker';
 import { matchHandsToChannels } from '../tracking/multiHandMatcher';
@@ -23,16 +26,19 @@ import { HAND_LANDMARK, PinchDetector } from '../tracking/pinchDetector';
 import { PointSmoother } from '../tracking/smoothing';
 import type {
   BrushSettings,
+  CameraDeviceOption,
   CameraErrorInfo,
   CameraStatus,
   ContainerDimensions,
   DetectedHandInput,
   HandChannelId,
+  HandChannelMode,
   HandCursorSnapshot,
   NormalizedLandmark,
   Point,
   StudioSettings,
   TrackingSnapshot,
+  TrackingUiStatus,
 } from '../tracking/types';
 
 export type MockLandmarksInput =
@@ -89,12 +95,45 @@ const EMPTY_TRACKING: TrackingSnapshot = {
   },
 };
 
+const EMPTY_UI_STATUS: TrackingUiStatus = {
+  handDetected: false,
+  isPinching: false,
+  handsDetectedCount: 0,
+  hand1Mode: 'idle',
+  hand2Mode: 'idle',
+};
+
 const DEFAULT_STUDIO: StudioSettings = {
   mirrored: true,
   showGrid: false,
   showSkeleton: true,
   dimVideo: false,
 };
+
+function toHandMode(hand: HandCursorSnapshot): HandChannelMode {
+  if (!hand.handDetected) return 'idle';
+  return hand.isPinching ? 'drawing' : 'hovering';
+}
+
+function toUiStatus(snapshot: TrackingSnapshot): TrackingUiStatus {
+  return {
+    handDetected: snapshot.handDetected,
+    isPinching: snapshot.isPinching,
+    handsDetectedCount: snapshot.handsDetectedCount,
+    hand1Mode: toHandMode(snapshot.hands.hand1),
+    hand2Mode: toHandMode(snapshot.hands.hand2),
+  };
+}
+
+function uiStatusEqual(a: TrackingUiStatus, b: TrackingUiStatus): boolean {
+  return (
+    a.handDetected === b.handDetected &&
+    a.isPinching === b.isPinching &&
+    a.handsDetectedCount === b.handsDetectedCount &&
+    a.hand1Mode === b.hand1Mode &&
+    a.hand2Mode === b.hand2Mode
+  );
+}
 
 function normalizeDetectedInput(input: MockLandmarksInput): DetectedHandInput[] {
   if (!input || input.length === 0) {
@@ -125,6 +164,8 @@ export function useAirWritingController({
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
   const [cameraError, setCameraError] = useState<CameraErrorInfo | null>(null);
+  const [cameras, setCameras] = useState<CameraDeviceOption[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [brush, setBrush] = useState<BrushSettings>({
     color: initialColor,
     size: initialSize,
@@ -133,11 +174,12 @@ export function useAirWritingController({
   const [strokeCount, setStrokeCount] = useState(0);
   const [activeStrokeCount, setActiveStrokeCount] = useState(0);
   const [canRedo, setCanRedo] = useState(false);
-  const [tracking, setTracking] = useState<TrackingSnapshot>(EMPTY_TRACKING);
+  const [trackingUiStatus, setTrackingUiStatus] = useState<TrackingUiStatus>(EMPTY_UI_STATUS);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const brushRef = useRef<BrushSettings>(brush);
   const studioRef = useRef<StudioSettings>(studio);
+  const uiStatusRef = useRef<TrackingUiStatus>(EMPTY_UI_STATUS);
 
   const updateBrush = useCallback((next: BrushSettings) => {
     brushRef.current = next;
@@ -150,7 +192,22 @@ export function useAirWritingController({
   }, []);
 
   const strokeStateRef = useRef<StrokeEngineState>(createInitialStrokeState());
+  const committedCacheRef = useRef<{
+    canvas: HTMLCanvasElement | null;
+    strokesRef: StrokeEngineState['strokes'] | null;
+    width: number;
+    height: number;
+    dpr: number;
+  }>({
+    canvas: null,
+    strokesRef: null,
+    width: 0,
+    height: 0,
+    dpr: 1,
+  });
+
   const containerSizeRef = useRef<ContainerDimensions>({ width: 1280, height: 720 });
+  const dprRef = useRef<number>(1);
 
   const smoothersRef = useRef<Record<HandChannelId, PointSmoother>>({
     hand1: new PointSmoother({ minCutoff: 1.5, beta: 0.09, dCutoff: 1.0 }),
@@ -170,11 +227,20 @@ export function useAirWritingController({
   const trackingRef = useRef<TrackingSnapshot>(EMPTY_TRACKING);
 
   const streamRef = useRef<MediaStream | null>(null);
+  const trackEndedCleanupRef = useRef<(() => void) | null>(null);
   const trackerRef = useRef<HandLandmarkDetector | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const isStoppingRef = useRef(false);
   const startRequestIdRef = useRef(0);
   const mockLandmarksProviderRef = useRef<(() => MockLandmarksInput) | null>(null);
+
+  const syncUiStatus = useCallback((snapshot: TrackingSnapshot) => {
+    const next = toUiStatus(snapshot);
+    if (!uiStatusEqual(uiStatusRef.current, next)) {
+      uiStatusRef.current = next;
+      setTrackingUiStatus(next);
+    }
+  }, []);
 
   const syncStrokeCounts = useCallback(() => {
     setStrokeCount(strokeStateRef.current.strokes.length);
@@ -189,13 +255,55 @@ export function useAirWritingController({
     if (!ctx) return;
 
     const { width, height } = containerSizeRef.current;
-    renderStrokesToCanvas(
-      ctx,
-      strokeStateRef.current.strokes,
-      strokeStateRef.current.activeStrokes,
-      width,
-      height
-    );
+    const dpr = dprRef.current;
+    const { strokes, activeStrokes } = strokeStateRef.current;
+    const cache = committedCacheRef.current;
+
+    if (!cache.canvas && typeof document !== 'undefined') {
+      cache.canvas = document.createElement('canvas');
+    }
+
+    if (cache.canvas) {
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
+      const cacheInvalid =
+        cache.strokesRef !== strokes ||
+        cache.width !== width ||
+        cache.height !== height ||
+        cache.dpr !== dpr ||
+        cache.canvas.width !== targetW ||
+        cache.canvas.height !== targetH;
+
+      if (cacheInvalid) {
+        if (cache.canvas.width !== targetW || cache.canvas.height !== targetH) {
+          cache.canvas.width = targetW;
+          cache.canvas.height = targetH;
+        }
+        const cacheCtx = cache.canvas.getContext('2d');
+        if (cacheCtx) {
+          cacheCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          renderStrokesToCanvas(cacheCtx, strokes, null, width, height);
+        }
+        cache.strokesRef = strokes;
+        cache.width = width;
+        cache.height = height;
+        cache.dpr = dpr;
+      }
+
+      ctx.clearRect(0, 0, width, height);
+      if (typeof ctx.drawImage === 'function' && strokes.length > 0) {
+        ctx.drawImage(cache.canvas, 0, 0, width, height);
+      }
+      if (activeStrokes.hand1) {
+        drawSingleStroke(ctx, activeStrokes.hand1, width, height);
+      }
+      if (activeStrokes.hand2) {
+        drawSingleStroke(ctx, activeStrokes.hand2, width, height);
+      }
+      return;
+    }
+
+    renderStrokesToCanvas(ctx, strokes, activeStrokes, width, height);
   }, []);
 
   const redrawCursor = useCallback((snapshot: TrackingSnapshot) => {
@@ -228,6 +336,7 @@ export function useAirWritingController({
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     containerSizeRef.current = { width: cssWidth, height: cssHeight };
+    dprRef.current = dpr;
 
     for (const canvas of [artworkCanvas, cursorCanvas]) {
       const targetW = Math.round(cssWidth * dpr);
@@ -261,10 +370,10 @@ export function useAirWritingController({
 
     if (trackingRef.current.handDetected || trackingRef.current.isPinching) {
       trackingRef.current = EMPTY_TRACKING;
-      setTracking(EMPTY_TRACKING);
+      syncUiStatus(EMPTY_TRACKING);
     }
     redrawCursor(EMPTY_TRACKING);
-  }, [redrawArtwork, redrawCursor, syncStrokeCounts]);
+  }, [redrawArtwork, redrawCursor, syncStrokeCounts, syncUiStatus]);
 
   const processDetectedHands = useCallback(
     (detectedHands: readonly DetectedHandInput[], timestampMs = performance.now()) => {
@@ -333,7 +442,6 @@ export function useAirWritingController({
       for (const channel of channels) {
         const candidateIdx = assignments[channel];
         if (candidateIdx === null) {
-          // Tracking dropped for this hand channel -> end its stroke immediately & reset smoother.
           if (strokeStateRef.current.activeStrokes[channel]) {
             strokeStateRef.current = endStroke(strokeStateRef.current, channel);
             artworkDirty = true;
@@ -418,7 +526,7 @@ export function useAirWritingController({
       };
 
       trackingRef.current = snapshot;
-      setTracking(snapshot);
+      syncUiStatus(snapshot);
 
       if (artworkDirty) {
         syncStrokeCounts();
@@ -427,7 +535,7 @@ export function useAirWritingController({
 
       redrawCursor(snapshot);
     },
-    [handleTrackingDropped, redrawArtwork, redrawCursor, syncStrokeCounts]
+    [handleTrackingDropped, redrawArtwork, redrawCursor, syncStrokeCounts, syncUiStatus]
   );
 
   const processLandmarks = useCallback(
@@ -441,6 +549,11 @@ export function useAirWritingController({
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
+    }
+
+    if (trackEndedCleanupRef.current) {
+      trackEndedCleanupRef.current();
+      trackEndedCleanupRef.current = null;
     }
 
     if (streamRef.current) {
@@ -469,6 +582,44 @@ export function useAirWritingController({
     setCameraStatus('idle');
     isStoppingRef.current = false;
   }, [handleTrackingDropped, releaseMediaStream]);
+
+  const handleUnexpectedDisconnect = useCallback(() => {
+    if (isStoppingRef.current) return;
+    handleTrackingDropped();
+    releaseMediaStream();
+    setCameraError(createCameraDisconnectedError());
+    setCameraStatus('error');
+  }, [handleTrackingDropped, releaseMediaStream]);
+
+  const refreshCameraList = useCallback(async (activeStream: MediaStream) => {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.enumerateDevices !== 'function'
+    ) {
+      return;
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices
+        .filter((d) => d.kind === 'videoinput' && d.deviceId)
+        .map((d, idx) => ({
+          deviceId: d.deviceId,
+          label: d.label || `Camera ${idx + 1}`,
+        }));
+      setCameras(videoInputs);
+
+      const activeTrack = activeStream.getVideoTracks()[0];
+      const activeId = activeTrack?.getSettings?.().deviceId;
+      if (activeId) {
+        setSelectedDeviceId(activeId);
+      } else if (videoInputs.length > 0) {
+        setSelectedDeviceId((prev) => prev || videoInputs[0].deviceId);
+      }
+    } catch {
+      // Device enumeration is optional enhancement; ignore failures.
+    }
+  }, []);
 
   const startDetectionLoop = useCallback(() => {
     const tick = () => {
@@ -510,73 +661,116 @@ export function useAirWritingController({
     rafIdRef.current = requestAnimationFrame(tick);
   }, [handleTrackingDropped, processDetectedHands, processLandmarks]);
 
+  const startCameraWithDevice = useCallback(
+    async (deviceId?: string) => {
+      const requestId = startRequestIdRef.current + 1;
+      startRequestIdRef.current = requestId;
+
+      setCameraError(null);
+      setCameraStatus('starting');
+
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        setCameraError(
+          mapCameraError(new DOMException('MediaDevices unavailable', 'UnsupportedError'))
+        );
+        setCameraStatus('error');
+        return;
+      }
+
+      // Release any prior stream cleanly when switching cameras.
+      releaseMediaStream();
+
+      let acquiredStream: MediaStream | null = null;
+      try {
+        const videoConstraint: MediaTrackConstraints = deviceId
+          ? {
+              deviceId: { exact: deviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            }
+          : {
+              facingMode: 'user',
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            };
+
+        acquiredStream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraint,
+          audio: false,
+        });
+
+        if (startRequestIdRef.current !== requestId) {
+          for (const track of acquiredStream.getTracks()) {
+            track.stop();
+          }
+          return;
+        }
+
+        streamRef.current = acquiredStream;
+
+        const videoTracks = acquiredStream.getVideoTracks();
+        const onEnded = () => {
+          handleUnexpectedDisconnect();
+        };
+        for (const track of videoTracks) {
+          track.addEventListener('ended', onEnded);
+        }
+        trackEndedCleanupRef.current = () => {
+          for (const track of videoTracks) {
+            track.removeEventListener('ended', onEnded);
+          }
+        };
+
+        const video = videoRef.current;
+        if (video) {
+          video.srcObject = acquiredStream;
+          await video.play();
+        }
+
+        if (!trackerRef.current && !mockLandmarksProviderRef.current) {
+          trackerRef.current = await createMediaPipeHandTracker();
+        }
+
+        if (startRequestIdRef.current !== requestId) {
+          releaseMediaStream();
+          return;
+        }
+
+        await refreshCameraList(acquiredStream);
+
+        setCameraStatus('active');
+        startDetectionLoop();
+      } catch (error) {
+        if (acquiredStream) {
+          for (const track of acquiredStream.getTracks()) {
+            track.stop();
+          }
+        }
+        releaseMediaStream();
+        if (startRequestIdRef.current === requestId) {
+          setCameraError(mapCameraError(error));
+          setCameraStatus('error');
+        }
+      }
+    },
+    [handleUnexpectedDisconnect, refreshCameraList, releaseMediaStream, startDetectionLoop]
+  );
+
   const startCamera = useCallback(async () => {
     if (cameraStatus === 'starting' || cameraStatus === 'active') {
       return;
     }
+    await startCameraWithDevice(selectedDeviceId || undefined);
+  }, [cameraStatus, selectedDeviceId, startCameraWithDevice]);
 
-    const requestId = startRequestIdRef.current + 1;
-    startRequestIdRef.current = requestId;
-
-    setCameraError(null);
-    setCameraStatus('starting');
-
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      setCameraError(mapCameraError(new DOMException('MediaDevices unavailable', 'UnsupportedError')));
-      setCameraStatus('error');
-      return;
-    }
-
-    let acquiredStream: MediaStream | null = null;
-    try {
-      acquiredStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'user',
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-
-      if (startRequestIdRef.current !== requestId) {
-        for (const track of acquiredStream.getTracks()) {
-          track.stop();
-        }
-        return;
-      }
-
-      streamRef.current = acquiredStream;
-
-      const video = videoRef.current;
-      if (video) {
-        video.srcObject = acquiredStream;
-        await video.play();
-      }
-
-      if (!trackerRef.current && !mockLandmarksProviderRef.current) {
-        trackerRef.current = await createMediaPipeHandTracker();
-      }
-
-      if (startRequestIdRef.current !== requestId) {
-        releaseMediaStream();
-        return;
-      }
-
-      setCameraStatus('active');
-      startDetectionLoop();
-    } catch (error) {
-      if (acquiredStream) {
-        for (const track of acquiredStream.getTracks()) {
-          track.stop();
-        }
-      }
-      releaseMediaStream();
-      if (startRequestIdRef.current === requestId) {
-        setCameraError(mapCameraError(error));
-        setCameraStatus('error');
-      }
-    }
-  }, [cameraStatus, releaseMediaStream, startDetectionLoop]);
+  const switchCamera = useCallback(
+    async (deviceId: string) => {
+      setSelectedDeviceId(deviceId);
+      handleTrackingDropped();
+      await startCameraWithDevice(deviceId);
+    },
+    [handleTrackingDropped, startCameraWithDevice]
+  );
 
   const undo = useCallback(() => {
     strokeStateRef.current = undoLastStroke(strokeStateRef.current);
@@ -596,17 +790,43 @@ export function useAirWritingController({
     redrawArtwork();
   }, [redrawArtwork, syncStrokeCounts]);
 
-  const downloadPng = useCallback(async () => {
+  const getCommittedStrokesForExport = useCallback(() => {
     const extraActive = [
       strokeStateRef.current.activeStrokes.hand1,
       strokeStateRef.current.activeStrokes.hand2,
     ].filter((s): s is NonNullable<typeof s> => s !== null && s.points.length > 0);
+    return [...strokeStateRef.current.strokes, ...extraActive];
+  }, []);
 
-    const committed = [...strokeStateRef.current.strokes, ...extraActive];
+  const downloadPng = useCallback(async () => {
+    const committed = getCommittedStrokesForExport();
     const { width, height } = containerSizeRef.current;
     const filename = await exportArtworkPng(committed, width, height);
     setExportNotice(`Saved ${filename}`);
-  }, []);
+  }, [getCommittedStrokesForExport]);
+
+  const copyPng = useCallback(async () => {
+    const committed = getCommittedStrokesForExport();
+    const { width, height } = containerSizeRef.current;
+    try {
+      const copied = await copyArtworkPngToClipboard(committed, width, height);
+      setExportNotice(copied ? 'Copied transparent PNG' : 'Clipboard unavailable');
+    } catch {
+      setExportNotice('Clipboard write blocked');
+    }
+  }, [getCommittedStrokesForExport]);
+
+  const saveSnapshot = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || cameraStatus !== 'active') return;
+    const committed = getCommittedStrokesForExport();
+    const { width, height } = containerSizeRef.current;
+    const filename = await exportStudioSnapshotPng(video, committed, width, height, {
+      mirrored: studioRef.current.mirrored,
+      dimVideo: studioRef.current.dimVideo,
+    });
+    setExportNotice(`Saved ${filename}`);
+  }, [cameraStatus, getCommittedStrokesForExport]);
 
   useEffect(() => {
     if (!exportNotice) return;
@@ -637,15 +857,23 @@ export function useAirWritingController({
   }, [brush, studio, redrawCursor]);
 
   useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        handleTrackingDropped();
+      }
+    };
+
     const handlePageHide = () => {
       handleTrackingDropped();
       releaseMediaStream();
     };
 
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('beforeunload', handlePageHide);
 
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('beforeunload', handlePageHide);
       handleTrackingDropped();
@@ -660,7 +888,12 @@ export function useAirWritingController({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
         return;
       }
       if (event.metaKey || event.ctrlKey) {
@@ -708,6 +941,8 @@ export function useAirWritingController({
     cursorCanvasRef,
     cameraStatus,
     cameraError,
+    cameras,
+    selectedDeviceId,
     brush,
     setBrush: updateBrush,
     studio,
@@ -716,13 +951,16 @@ export function useAirWritingController({
     activeStrokeCount,
     canRedo,
     hasArtwork: strokeCount > 0 || activeStrokeCount > 0,
-    tracking,
+    trackingUiStatus,
     exportNotice,
     startCamera,
     stopCamera,
+    switchCamera,
     undo,
     redo,
     clearCanvas,
     downloadPng,
+    copyPng,
+    saveSnapshot,
   };
 }

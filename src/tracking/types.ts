@@ -52,9 +52,25 @@ export type CameraErrorKind =
   | 'permission-denied'
   | 'no-camera'
   | 'camera-in-use'
+  | 'camera-disconnected'
   | 'unsupported'
   | 'tracker-load-failed'
   | 'unknown';
+
+export interface CameraDeviceOption {
+  deviceId: string;
+  label: string;
+}
+
+export type HandChannelMode = 'idle' | 'hovering' | 'drawing';
+
+export interface TrackingUiStatus {
+  handDetected: boolean;
+  isPinching: boolean;
+  handsDetectedCount: number;
+  hand1Mode: HandChannelMode;
+  hand2Mode: HandChannelMode;
+}
 
 export interface CameraErrorInfo {
   kind: CameraErrorKind;

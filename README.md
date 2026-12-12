@@ -18,12 +18,12 @@
   - **Normalized Pinch Hysteresis** (`src/tracking/pinchDetector.ts`) normalizes thumb-to-index distance by palm size (aspect-ratio corrected) with separate start (`0.34`) and release (`0.48`) thresholds.
   - **Responsive Alignment** (`src/tracking/coordinates.ts`) maps raw landmarks to the mirrored `object-fit: cover` preview across viewport resizes.
 - **Camera Studio Viewfinder & Overlays**:
-  - Live viewfinder framing, studio tally (`STUDIO LIVE`), and dual-hand channel telemetry.
-  - Compact studio toggles: **Grid** (rule-of-thirds + baseline guide), **Skeleton** (21-point hand overlay), **Dim Feed** (dims video background so strokes pop), and **Mirror**.
-- **Non-Destructive Strokes & Transparent PNG Export**:
-  - Each stroke stores its own color, size, and normalized points (`src/drawing/strokeEngine.ts`).
-  - **Undo Last Stroke** (`Cmd/Ctrl + Z`), **Redo** (`Cmd/Ctrl + Shift + Z` / `Cmd/Ctrl + Y`), **Clear Canvas**, and **Download PNG** (exports strokes on a transparent background, excluding cursor and studio overlays).
-- **Accessible & Resilient**: Keyboard-accessible controls, ARIA live status updates, and recovery guidance for permission denied, no camera detected, or busy camera states.
+  - Live viewfinder framing, live hand-count tally, and dual-hand channel telemetry.
+  - Compact viewfinder bar: **Grid** (rule-of-thirds + baseline guide), **Skeleton** (21-point hand overlay), **Dim** (dims video background so strokes pop), **Mirror**, a multi-camera **device selector** (shown when multiple webcams are available), and **Snapshot** (exports a composite PNG of the camera frame + artwork).
+- **Non-Destructive Strokes & Exports**:
+  - Each stroke stores its own color, size, and normalized points (`src/drawing/strokeEngine.ts`), with an offscreen committed-stroke cache for smooth 60fps drawing.
+  - **Undo Last Stroke** (`Cmd/Ctrl + Z`), **Redo** (`Cmd/Ctrl + Shift + Z` / `Cmd/Ctrl + Y`), **Clear Canvas**, **Copy PNG** (transparent PNG to clipboard), and **Download PNG** (transparent background, excluding cursor and studio overlays).
+- **Accessible & Resilient**: Keyboard-accessible controls, ARIA live status updates, automatic stroke termination on tab hide (`visibilitychange`), and recovery guidance for permission denied, no camera detected, busy camera, or mid-session camera disconnect (`ended`).
 
 ---
 

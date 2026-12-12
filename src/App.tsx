@@ -2,7 +2,7 @@ import { PenTool } from 'lucide-react';
 import { PreviewStage } from './components/PreviewStage';
 import { Toolbar } from './components/Toolbar';
 import { useAirWritingController } from './hooks/useAirWritingController';
-import type { HandCursorSnapshot } from './tracking/types';
+import type { HandChannelMode } from './tracking/types';
 import './App.css';
 
 function getBrushStatusText(
@@ -26,12 +26,12 @@ function getBrushStatusText(
 
 function getHandChannelBadge(
   cameraStatus: string,
-  hand: HandCursorSnapshot
-): { label: string; tone: 'idle' | 'hovering' | 'drawing' } {
-  if (cameraStatus !== 'active' || !hand.handDetected) {
+  mode: HandChannelMode
+): { label: string; tone: HandChannelMode } {
+  if (cameraStatus !== 'active' || mode === 'idle') {
     return { label: 'Standby', tone: 'idle' };
   }
-  if (hand.isPinching) {
+  if (mode === 'drawing') {
     return { label: 'Drawing', tone: 'drawing' };
   }
   return { label: 'Hovering', tone: 'hovering' };
@@ -45,6 +45,8 @@ export function App() {
     cursorCanvasRef,
     cameraStatus,
     cameraError,
+    cameras,
+    selectedDeviceId,
     brush,
     setBrush,
     studio,
@@ -53,14 +55,17 @@ export function App() {
     activeStrokeCount,
     canRedo,
     hasArtwork,
-    tracking,
+    trackingUiStatus,
     exportNotice,
     startCamera,
     stopCamera,
+    switchCamera,
     undo,
     redo,
     clearCanvas,
     downloadPng,
+    copyPng,
+    saveSnapshot,
   } = useAirWritingController({
     initialColor: '#22d3ee',
     initialSize: 10,
@@ -68,13 +73,13 @@ export function App() {
 
   const brushStatus = getBrushStatusText(
     cameraStatus,
-    tracking.handDetected,
-    tracking.isPinching,
-    tracking.handsDetectedCount
+    trackingUiStatus.handDetected,
+    trackingUiStatus.isPinching,
+    trackingUiStatus.handsDetectedCount
   );
 
-  const hand1Badge = getHandChannelBadge(cameraStatus, tracking.hands.hand1);
-  const hand2Badge = getHandChannelBadge(cameraStatus, tracking.hands.hand2);
+  const hand1Badge = getHandChannelBadge(cameraStatus, trackingUiStatus.hand1Mode);
+  const hand2Badge = getHandChannelBadge(cameraStatus, trackingUiStatus.hand2Mode);
 
   return (
     <div className="app-shell">
@@ -115,6 +120,7 @@ export function App() {
           onRedo={redo}
           onClear={clearCanvas}
           onDownloadPng={downloadPng}
+          onCopyPng={copyPng}
         />
 
         <div className="stage-grid">
@@ -125,11 +131,15 @@ export function App() {
             cursorCanvasRef={cursorCanvasRef}
             cameraStatus={cameraStatus}
             cameraError={cameraError}
-            tracking={tracking}
+            cameras={cameras}
+            selectedDeviceId={selectedDeviceId}
+            trackingUiStatus={trackingUiStatus}
             studio={studio}
             hasArtwork={hasArtwork}
             onStartCamera={startCamera}
+            onSwitchCamera={switchCamera}
             onStudioChange={setStudio}
+            onSaveSnapshot={saveSnapshot}
           />
 
           <aside className="guide-panel" aria-label="Studio monitor and gesture guide">

@@ -26,7 +26,9 @@ describe('Air Writing App', () => {
     expect(screen.getByText('Pinch to draw. Release to move.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo Last Stroke' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Clear Canvas' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Copy transparent PNG' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Snapshot' })).toBeDisabled();
   });
 
   it('shows a helpful recovery message when camera permission is denied', async () => {

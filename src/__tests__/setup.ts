@@ -8,6 +8,8 @@ HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
 HTMLCanvasElement.prototype.getContext = vi.fn(() => {
   return {
     clearRect: vi.fn(),
+    drawImage: vi.fn(),
+    fillRect: vi.fn(),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),

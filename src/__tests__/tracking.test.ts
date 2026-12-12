@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapCameraError } from '../tracking/cameraErrors';
+import { createCameraDisconnectedError, mapCameraError } from '../tracking/cameraErrors';
 import { mapVideoLandmarkToCanvas } from '../tracking/coordinates';
 import { matchHandsToChannels } from '../tracking/multiHandMatcher';
 import { computeNormalizedPinchRatio, PinchDetector } from '../tracking/pinchDetector';
@@ -154,6 +154,13 @@ describe('mapCameraError', () => {
     const info = mapCameraError(new DOMException('Requested device not found', 'NotFoundError'));
     expect(info.kind).toBe('no-camera');
     expect(info.title.toLowerCase()).toContain('no camera');
+  });
+
+  it('creates a helpful camera-disconnected recovery error', () => {
+    const info = createCameraDisconnectedError();
+    expect(info.kind).toBe('camera-disconnected');
+    expect(info.title).toContain('Camera disconnected');
+    expect(info.message.toLowerCase()).toContain('preserved');
   });
 });
 

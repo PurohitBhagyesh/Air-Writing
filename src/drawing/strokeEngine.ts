@@ -188,7 +188,7 @@ export function scaleBrushSize(size: number, width: number, height: number): num
   return Math.max(1.5, size * (minDim / REFERENCE_DIMENSION));
 }
 
-function drawSingleStroke(
+export function drawSingleStroke(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
   width: number,
@@ -526,31 +526,127 @@ export function renderExportCanvas(
   return canvas;
 }
 
-export async function exportArtworkPng(
+export async function renderExportPngBlob(
   strokes: readonly Stroke[],
   aspectWidth: number,
   aspectHeight: number
-): Promise<string> {
+): Promise<{ blob: Blob | null; dataUrl: string }> {
   const canvas = renderExportCanvas(strokes, aspectWidth, aspectHeight);
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const filename = `air-writing-${timestamp}.png`;
-
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob((result) => resolve(result), 'image/png');
   });
+  return {
+    blob,
+    dataUrl: blob ? '' : canvas.toDataURL('image/png'),
+  };
+}
 
-  const url = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png');
+function triggerDownload(href: string, filename: string, revokeAfterMs?: number): void {
   const link = document.createElement('a');
-  link.href = url;
+  link.href = href;
   link.download = filename;
   link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
 
-  if (blob) {
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (revokeAfterMs !== undefined) {
+    setTimeout(() => URL.revokeObjectURL(href), revokeAfterMs);
+  }
+}
+
+export async function exportArtworkPng(
+  strokes: readonly Stroke[],
+  aspectWidth: number,
+  aspectHeight: number
+): Promise<string> {
+  const { blob, dataUrl } = await renderExportPngBlob(strokes, aspectWidth, aspectHeight);
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const filename = `air-writing-${timestamp}.png`;
+
+  const url = blob ? URL.createObjectURL(blob) : dataUrl;
+  triggerDownload(url, filename, blob ? 1000 : undefined);
+  return filename;
+}
+
+export async function copyArtworkPngToClipboard(
+  strokes: readonly Stroke[],
+  aspectWidth: number,
+  aspectHeight: number
+): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard ||
+    typeof navigator.clipboard.write !== 'function' ||
+    typeof ClipboardItem === 'undefined'
+  ) {
+    return false;
   }
 
+  const { blob } = await renderExportPngBlob(strokes, aspectWidth, aspectHeight);
+  if (!blob) {
+    return false;
+  }
+
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  return true;
+}
+
+export async function exportStudioSnapshotPng(
+  video: HTMLVideoElement,
+  strokes: readonly Stroke[],
+  aspectWidth: number,
+  aspectHeight: number,
+  options: { mirrored: boolean; dimVideo: boolean }
+): Promise<string> {
+  const safeW = Math.max(1, aspectWidth);
+  const safeH = Math.max(1, aspectHeight);
+  const scale = safeW < 1280 ? 1280 / safeW : 1;
+
+  const exportWidth = Math.round(safeW * scale);
+  const exportHeight = Math.round(safeH * scale);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = exportWidth;
+  canvas.height = exportHeight;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    ctx.fillStyle = '#072b2c';
+    ctx.fillRect(0, 0, exportWidth, exportHeight);
+
+    if (video.videoWidth > 0 && video.videoHeight > 0) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const coverScale = Math.max(exportWidth / vw, exportHeight / vh);
+      const drawW = vw * coverScale;
+      const drawH = vh * coverScale;
+      const dx = (exportWidth - drawW) / 2;
+      const dy = (exportHeight - drawH) / 2;
+
+      ctx.save();
+      if (options.dimVideo) {
+        ctx.filter = 'brightness(0.62) contrast(1.06)';
+      }
+      if (options.mirrored) {
+        ctx.translate(exportWidth, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, dx, dy, drawW, drawH);
+      ctx.restore();
+    }
+
+    for (const stroke of strokes) {
+      drawSingleStroke(ctx, stroke, exportWidth, exportHeight);
+    }
+  }
+
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const filename = `air-writing-snapshot-${timestamp}.png`;
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((result) => resolve(result), 'image/png');
+  });
+  const url = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png');
+  triggerDownload(url, filename, blob ? 1000 : undefined);
   return filename;
 }

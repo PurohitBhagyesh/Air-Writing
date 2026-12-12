@@ -1,4 +1,4 @@
-import { Download, Redo2, Trash2, Undo2, Video, VideoOff } from 'lucide-react';
+import { Copy, Download, Redo2, Trash2, Undo2, Video, VideoOff } from 'lucide-react';
 import { useId } from 'react';
 import { BRUSH_COLORS } from '../drawing/palette';
 import type { BrushSettings, CameraStatus } from '../tracking/types';
@@ -15,6 +15,7 @@ export interface ToolbarProps {
   onRedo: () => void;
   onClear: () => void;
   onDownloadPng: () => void;
+  onCopyPng: () => void;
 }
 
 export function Toolbar({
@@ -29,6 +30,7 @@ export function Toolbar({
   onRedo,
   onClear,
   onDownloadPng,
+  onCopyPng,
 }: ToolbarProps) {
   const sizeSliderId = useId();
   const customColorId = useId();
@@ -136,6 +138,17 @@ export function Toolbar({
         >
           <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
           Clear Canvas
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          aria-label="Copy transparent PNG"
+          title="Copy transparent PNG to clipboard"
+          onClick={onCopyPng}
+          disabled={!hasArtwork}
+        >
+          <Copy size={16} strokeWidth={1.5} aria-hidden="true" />
+          Copy PNG
         </button>
         <button
           type="button"

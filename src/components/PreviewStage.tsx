@@ -1,10 +1,11 @@
-import { FlipHorizontal2, Grid3x3, Hand, SunMedium, Video } from 'lucide-react';
-import type { RefObject } from 'react';
+import { Camera, FlipHorizontal2, Grid3x3, Hand, SunMedium, Video } from 'lucide-react';
+import { useId, type RefObject } from 'react';
 import type {
+  CameraDeviceOption,
   CameraErrorInfo,
   CameraStatus,
   StudioSettings,
-  TrackingSnapshot,
+  TrackingUiStatus,
 } from '../tracking/types';
 
 export interface PreviewStageProps {
@@ -14,11 +15,15 @@ export interface PreviewStageProps {
   cursorCanvasRef: RefObject<HTMLCanvasElement | null>;
   cameraStatus: CameraStatus;
   cameraError: CameraErrorInfo | null;
-  tracking: TrackingSnapshot;
+  cameras: readonly CameraDeviceOption[];
+  selectedDeviceId: string;
+  trackingUiStatus: TrackingUiStatus;
   studio: StudioSettings;
   hasArtwork: boolean;
   onStartCamera: () => void;
+  onSwitchCamera: (deviceId: string) => void;
   onStudioChange: (next: StudioSettings) => void;
+  onSaveSnapshot: () => void;
 }
 
 export function PreviewStage({
@@ -28,16 +33,21 @@ export function PreviewStage({
   cursorCanvasRef,
   cameraStatus,
   cameraError,
-  tracking,
+  cameras,
+  selectedDeviceId,
+  trackingUiStatus,
   studio,
   hasArtwork,
   onStartCamera,
+  onSwitchCamera,
   onStudioChange,
+  onSaveSnapshot,
 }: PreviewStageProps) {
+  const cameraSelectId = useId();
   const showIdleOverlay = cameraStatus === 'idle';
   const showStartingOverlay = cameraStatus === 'starting';
   const showErrorOverlay = cameraStatus === 'error' && cameraError !== null;
-  const showNoHandPill = cameraStatus === 'active' && !tracking.handDetected;
+  const showNoHandPill = cameraStatus === 'active' && !trackingUiStatus.handDetected;
 
   const videoClasses = [
     'camera-video',
@@ -84,8 +94,8 @@ export function PreviewStage({
           <span className="tally-dot" />
           <span>
             Live
-            {tracking.handsDetectedCount > 0
-              ? ` · ${tracking.handsDetectedCount} ${tracking.handsDetectedCount === 1 ? 'hand' : 'hands'}`
+            {trackingUiStatus.handsDetectedCount > 0
+              ? ` · ${trackingUiStatus.handsDetectedCount} ${trackingUiStatus.handsDetectedCount === 1 ? 'hand' : 'hands'}`
               : ''}
           </span>
         </div>
@@ -154,7 +164,28 @@ export function PreviewStage({
       </div>
 
       <div className="viewfinder-bar" role="group" aria-label="Studio viewfinder options">
-        <span className="viewfinder-bar-label">Viewfinder</span>
+        <div className="viewfinder-bar-left">
+          <span className="viewfinder-bar-label">Viewfinder</span>
+          {cameras.length > 1 && (
+            <div className="camera-select-wrap">
+              <label className="visually-hidden" htmlFor={cameraSelectId}>
+                Select camera
+              </label>
+              <select
+                id={cameraSelectId}
+                className="camera-select"
+                value={selectedDeviceId}
+                onChange={(event) => onSwitchCamera(event.target.value)}
+              >
+                {cameras.map((cam) => (
+                  <option key={cam.deviceId} value={cam.deviceId}>
+                    {cam.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
         <div className="viewfinder-bar-controls">
           <button
             type="button"
@@ -192,6 +223,16 @@ export function PreviewStage({
           >
             <FlipHorizontal2 size={16} strokeWidth={1.5} aria-hidden="true" />
             Mirror
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onSaveSnapshot}
+            disabled={cameraStatus !== 'active'}
+            title="Download photo composite with video and strokes"
+          >
+            <Camera size={16} strokeWidth={1.5} aria-hidden="true" />
+            Snapshot
           </button>
         </div>
       </div>

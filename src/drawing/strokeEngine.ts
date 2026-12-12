@@ -1,0 +1,556 @@
+import type {
+  BrushSettings,
+  HandChannelId,
+  HandCursorSnapshot,
+  Point,
+  Stroke,
+  StudioSettings,
+  TrackingSnapshot,
+} from '../tracking/types';
+
+export interface StrokeEngineState {
+  strokes: Stroke[];
+  redoStack: Stroke[];
+  activeStrokes: Record<HandChannelId, Stroke | null>;
+}
+
+const REFERENCE_DIMENSION = 720;
+const MIN_POINT_DISTANCE_SQ = 0.0018 * 0.0018;
+
+const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [17, 18], [18, 19], [19, 20],
+  [0, 17],
+];
+
+let strokeCounter = 0;
+
+function nextStrokeId(): string {
+  strokeCounter += 1;
+  return `stroke-${Date.now()}-${strokeCounter}`;
+}
+
+export function createInitialStrokeState(): StrokeEngineState {
+  return {
+    strokes: [],
+    redoStack: [],
+    activeStrokes: {
+      hand1: null,
+      hand2: null,
+    },
+  };
+}
+
+export function hasAnyActiveStroke(state: StrokeEngineState): boolean {
+  return state.activeStrokes.hand1 !== null || state.activeStrokes.hand2 !== null;
+}
+
+export function getActiveStrokeCount(state: StrokeEngineState): number {
+  return (
+    (state.activeStrokes.hand1 ? 1 : 0) + (state.activeStrokes.hand2 ? 1 : 0)
+  );
+}
+
+export function beginStroke(
+  state: StrokeEngineState,
+  point: Point,
+  brush: BrushSettings,
+  handId: HandChannelId = 'hand1'
+): StrokeEngineState {
+  const existing = state.activeStrokes[handId];
+  const baseStrokes =
+    existing && existing.points.length > 0 ? [...state.strokes, existing] : state.strokes;
+
+  return {
+    strokes: baseStrokes,
+    redoStack: [],
+    activeStrokes: {
+      ...state.activeStrokes,
+      [handId]: {
+        id: nextStrokeId(),
+        color: brush.color,
+        size: brush.size,
+        points: [{ x: point.x, y: point.y }],
+        handId,
+      },
+    },
+  };
+}
+
+export function appendStrokePoint(
+  state: StrokeEngineState,
+  point: Point,
+  handId: HandChannelId = 'hand1'
+): StrokeEngineState {
+  const currentStroke = state.activeStrokes[handId];
+  if (!currentStroke) {
+    return state;
+  }
+
+  const { points } = currentStroke;
+  const last = points[points.length - 1];
+  if (last) {
+    const dx = point.x - last.x;
+    const dy = point.y - last.y;
+    if (dx * dx + dy * dy < MIN_POINT_DISTANCE_SQ) {
+      return state;
+    }
+  }
+
+  return {
+    ...state,
+    activeStrokes: {
+      ...state.activeStrokes,
+      [handId]: {
+        ...currentStroke,
+        points: [...points, { x: point.x, y: point.y }],
+      },
+    },
+  };
+}
+
+export function endStroke(
+  state: StrokeEngineState,
+  handId: HandChannelId = 'hand1'
+): StrokeEngineState {
+  const currentStroke = state.activeStrokes[handId];
+  if (!currentStroke) {
+    return state;
+  }
+
+  const committed =
+    currentStroke.points.length > 0
+      ? [...state.strokes, currentStroke]
+      : state.strokes;
+
+  return {
+    strokes: committed,
+    redoStack: state.redoStack,
+    activeStrokes: {
+      ...state.activeStrokes,
+      [handId]: null,
+    },
+  };
+}
+
+export function endAllActiveStrokes(state: StrokeEngineState): StrokeEngineState {
+  let next = endStroke(state, 'hand1');
+  next = endStroke(next, 'hand2');
+  return next;
+}
+
+export function undoLastStroke(state: StrokeEngineState): StrokeEngineState {
+  // If a hand is actively drawing while user triggers undo, cancel the most recent active stroke first.
+  if (state.activeStrokes.hand2) {
+    return {
+      ...state,
+      activeStrokes: { ...state.activeStrokes, hand2: null },
+    };
+  }
+  if (state.activeStrokes.hand1) {
+    return {
+      ...state,
+      activeStrokes: { ...state.activeStrokes, hand1: null },
+    };
+  }
+  if (state.strokes.length === 0) {
+    return state;
+  }
+  const popped = state.strokes[state.strokes.length - 1];
+  return {
+    strokes: state.strokes.slice(0, -1),
+    redoStack: [...state.redoStack, popped],
+    activeStrokes: state.activeStrokes,
+  };
+}
+
+export function redoLastStroke(state: StrokeEngineState): StrokeEngineState {
+  if (state.redoStack.length === 0) {
+    return state;
+  }
+  const restored = state.redoStack[state.redoStack.length - 1];
+  return {
+    strokes: [...state.strokes, restored],
+    redoStack: state.redoStack.slice(0, -1),
+    activeStrokes: state.activeStrokes,
+  };
+}
+
+export function clearAllStrokes(): StrokeEngineState {
+  return createInitialStrokeState();
+}
+
+export function scaleBrushSize(size: number, width: number, height: number): number {
+  const minDim = Math.max(1, Math.min(width, height));
+  return Math.max(1.5, size * (minDim / REFERENCE_DIMENSION));
+}
+
+function drawSingleStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+  width: number,
+  height: number
+): void {
+  const { points } = stroke;
+  if (points.length === 0) {
+    return;
+  }
+
+  const lineWidth = scaleBrushSize(stroke.size, width, height);
+  ctx.strokeStyle = stroke.color;
+  ctx.fillStyle = stroke.color;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (points.length === 1) {
+    const p = points[0];
+    ctx.beginPath();
+    ctx.arc(p.x * width, p.y * height, lineWidth / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  ctx.beginPath();
+  const p0 = points[0];
+  ctx.moveTo(p0.x * width, p0.y * height);
+
+  if (points.length === 2) {
+    const p1 = points[1];
+    ctx.lineTo(p1.x * width, p1.y * height);
+    ctx.stroke();
+    return;
+  }
+
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const current = points[i];
+    const next = points[i + 1];
+    const midX = ((current.x + next.x) / 2) * width;
+    const midY = ((current.y + next.y) / 2) * height;
+    ctx.quadraticCurveTo(current.x * width, current.y * height, midX, midY);
+  }
+
+  const last = points[points.length - 1];
+  ctx.lineTo(last.x * width, last.y * height);
+  ctx.stroke();
+}
+
+export function renderStrokesToCanvas(
+  ctx: CanvasRenderingContext2D,
+  strokes: readonly Stroke[],
+  activeStrokes: Record<HandChannelId, Stroke | null> | Stroke | null,
+  width: number,
+  height: number
+): void {
+  ctx.clearRect(0, 0, width, height);
+
+  for (const stroke of strokes) {
+    drawSingleStroke(ctx, stroke, width, height);
+  }
+
+  if (activeStrokes) {
+    if ('points' in activeStrokes) {
+      drawSingleStroke(ctx, activeStrokes, width, height);
+    } else {
+      if (activeStrokes.hand1) {
+        drawSingleStroke(ctx, activeStrokes.hand1, width, height);
+      }
+      if (activeStrokes.hand2) {
+        drawSingleStroke(ctx, activeStrokes.hand2, width, height);
+      }
+    }
+  }
+}
+
+function drawStudioGrid(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1;
+
+  // Rule of thirds vertical and horizontal guides
+  for (const fraction of [1 / 3, 2 / 3]) {
+    const x = Math.round(width * fraction) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+
+    const y = Math.round(height * fraction) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+
+  // Subtle writing baseline guide at lower-middle
+  ctx.setLineDash([6, 6]);
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
+  const baselineY = Math.round(height * 0.62) + 0.5;
+  ctx.beginPath();
+  ctx.moveTo(width * 0.08, baselineY);
+  ctx.lineTo(width * 0.92, baselineY);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawHandSkeleton(
+  ctx: CanvasRenderingContext2D,
+  skeleton: readonly Point[],
+  isPinching: boolean,
+  width: number,
+  height: number
+): void {
+  if (skeleton.length < 21) return;
+
+  ctx.save();
+  ctx.strokeStyle = isPinching ? 'rgba(52, 211, 153, 0.45)' : 'rgba(255, 255, 255, 0.24)';
+  ctx.lineWidth = 1.5;
+
+  for (const [startIdx, endIdx] of HAND_CONNECTIONS) {
+    const a = skeleton[startIdx];
+    const b = skeleton[endIdx];
+    ctx.beginPath();
+    ctx.moveTo(a.x * width, a.y * height);
+    ctx.lineTo(b.x * width, b.y * height);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < skeleton.length; i += 1) {
+    if (i === 4 || i === 8) continue;
+    const pt = skeleton[i];
+    ctx.beginPath();
+    ctx.arc(pt.x * width, pt.y * height, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawSingleHandCursor(
+  ctx: CanvasRenderingContext2D,
+  hand: HandCursorSnapshot,
+  brush: BrushSettings,
+  width: number,
+  height: number,
+  startThreshold: number,
+  showDualBadge: boolean,
+  showSkeleton: boolean
+): void {
+  if (!hand.handDetected || !hand.cursor) {
+    return;
+  }
+
+  if (showSkeleton && hand.skeleton) {
+    drawHandSkeleton(ctx, hand.skeleton, hand.isPinching, width, height);
+  }
+
+  const cx = hand.cursor.x * width;
+  const cy = hand.cursor.y * height;
+  const nibDiameter = scaleBrushSize(brush.size, width, height);
+  const nibRadius = Math.max(4, nibDiameter / 2);
+
+  if (!hand.isPinching && hand.thumbTip && hand.indexTip) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([4, 4]);
+    ctx.moveTo(hand.thumbTip.x * width, hand.thumbTip.y * height);
+    ctx.lineTo(hand.indexTip.x * width, hand.indexTip.y * height);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(hand.thumbTip.x * width, hand.thumbTip.y * height, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.save();
+
+  if (hand.isPinching) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, nibRadius + 7, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, nibRadius + 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, nibRadius, 0, Math.PI * 2);
+    ctx.fillStyle = brush.color;
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else {
+    const hoverRadius = Math.max(10, nibRadius + 5);
+
+    if (hand.pinchRatio !== null) {
+      const proximity = Math.max(
+        0,
+        Math.min(1, 1 - (hand.pinchRatio - startThreshold) / 0.65)
+      );
+      const guideRadius = hoverRadius + 14 * (1 - proximity);
+      ctx.beginPath();
+      ctx.arc(cx, cy, guideRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.28 + 0.45 * proximity})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, hoverRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, hoverRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(3, nibRadius * 0.65), 0, Math.PI * 2);
+    ctx.fillStyle = brush.color;
+    ctx.globalAlpha = 0.72;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  }
+
+  if (showDualBadge) {
+    const badgeLabel = hand.handId === 'hand1' ? '1' : '2';
+    const bx = cx + nibRadius + 12;
+    const by = cy - nibRadius - 10;
+    ctx.beginPath();
+    ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(11, 14, 20, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 10px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeLabel, bx, by + 0.5);
+  }
+
+  ctx.restore();
+}
+
+export function renderBrushCursorToCanvas(
+  ctx: CanvasRenderingContext2D,
+  tracking: TrackingSnapshot,
+  brush: BrushSettings,
+  width: number,
+  height: number,
+  startThreshold = 0.34,
+  studio?: Pick<StudioSettings, 'showGrid' | 'showSkeleton'>
+): void {
+  ctx.clearRect(0, 0, width, height);
+
+  if (studio?.showGrid) {
+    drawStudioGrid(ctx, width, height);
+  }
+
+  if (!tracking.handDetected) {
+    return;
+  }
+
+  const showDualBadge = tracking.handsDetectedCount > 1;
+  const showSkeleton = studio?.showSkeleton ?? false;
+
+  drawSingleHandCursor(
+    ctx,
+    tracking.hands.hand1,
+    brush,
+    width,
+    height,
+    startThreshold,
+    showDualBadge,
+    showSkeleton
+  );
+  drawSingleHandCursor(
+    ctx,
+    tracking.hands.hand2,
+    brush,
+    width,
+    height,
+    startThreshold,
+    showDualBadge,
+    showSkeleton
+  );
+}
+
+export function renderExportCanvas(
+  strokes: readonly Stroke[],
+  aspectWidth: number,
+  aspectHeight: number
+): HTMLCanvasElement {
+  const safeW = Math.max(1, aspectWidth);
+  const safeH = Math.max(1, aspectHeight);
+  const scale = safeW < 1280 ? 1280 / safeW : 1;
+
+  const exportWidth = Math.round(safeW * scale);
+  const exportHeight = Math.round(safeH * scale);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = exportWidth;
+  canvas.height = exportHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    renderStrokesToCanvas(ctx, strokes, null, exportWidth, exportHeight);
+  }
+
+  return canvas;
+}
+
+export async function exportArtworkPng(
+  strokes: readonly Stroke[],
+  aspectWidth: number,
+  aspectHeight: number
+): Promise<string> {
+  const canvas = renderExportCanvas(strokes, aspectWidth, aspectHeight);
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const filename = `air-writing-${timestamp}.png`;
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((result) => resolve(result), 'image/png');
+  });
+
+  const url = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png');
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  if (blob) {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return filename;
+}

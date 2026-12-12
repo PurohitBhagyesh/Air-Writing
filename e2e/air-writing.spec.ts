@@ -929,4 +929,40 @@ test.describe('Air Writing End-to-End Demo', () => {
       expect(Math.abs(camCenterX - 195)).toBeLessThanOrEqual(4);
     }
   });
+
+  test('renders header, toolbar, and preview stage edge-to-edge on desktop and mobile', async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 1360, height: 860 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/');
+
+      const metrics = await page.evaluate(() => {
+        const header = document.querySelector('.app-header')?.getBoundingClientRect();
+        const toolbar = document.querySelector('.toolbar')?.getBoundingClientRect();
+        const stage = document.querySelector('.preview-stage')?.getBoundingClientRect();
+        return {
+          innerWidth: window.innerWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          headerX: header?.x ?? -1,
+          headerW: header?.width ?? 0,
+          toolbarX: toolbar?.x ?? -1,
+          toolbarW: toolbar?.width ?? 0,
+          stageX: stage?.x ?? -1,
+          stageW: stage?.width ?? 0,
+        };
+      });
+
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
+      expect(metrics.headerX).toBe(0);
+      expect(metrics.headerW).toBeGreaterThanOrEqual(metrics.innerWidth - 1);
+      expect(metrics.toolbarX).toBe(0);
+      expect(metrics.toolbarW).toBeGreaterThanOrEqual(metrics.innerWidth - 1);
+      expect(metrics.stageX).toBe(0);
+      expect(metrics.stageW).toBeGreaterThanOrEqual(metrics.innerWidth - 1);
+    }
+  });
 });

@@ -387,6 +387,128 @@
   min-inline-size: 0;
 }
 
+.fullscreen-host {
+  position: relative;
+  inline-size: 100%;
+}
+
+.fullscreen-host:fullscreen,
+.fullscreen-host.is-pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  inline-size: 100dvw;
+  block-size: 100dvh;
+  background-color: var(--teal-deep);
+  display: flex;
+  flex-direction: column;
+}
+
+.fullscreen-host:fullscreen .preview-stage,
+.fullscreen-host.is-pseudo-fullscreen .preview-stage {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  block-size: 100%;
+  max-block-size: none;
+  min-block-size: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+/* Keep status pill clear of the bottom options dock in fullscreen */
+.fullscreen-host.is-fullscreen .stage-status-pill {
+  inset-block-end: 112px;
+}
+
+.fullscreen-dock {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  transition: transform 240ms var(--ease-out);
+}
+
+.fullscreen-dock.is-open {
+  transform: translateY(0);
+}
+
+.fullscreen-dock.is-collapsed {
+  transform: translateY(calc(100% - 36px));
+}
+
+.dock-handle-row {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: -1px;
+  padding: 0 12px;
+}
+
+.dock-handle,
+.dock-exit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding: 6px 12px;
+  border-start-start-radius: 10px;
+  border-start-end-radius: 10px;
+  border: 1px solid var(--border-strong);
+  border-block-end: 0;
+  background-color: var(--mint-paper);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.dock-handle:hover,
+.dock-exit-pill:hover {
+  background-color: var(--mint-raised);
+}
+
+.dock-drawer {
+  pointer-events: auto;
+  inline-size: 100%;
+  background-color: var(--mint-paper);
+  border-block-start: 1px solid var(--border-strong);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 24px rgba(7, 43, 44, 0.18);
+}
+
+.dock-slider-track {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-block-end: 2px;
+}
+
+.dock-slider-track .mode-switch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  inline-size: auto;
+}
+
+.dock-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .viewfinder-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1103,7 +1225,8 @@
 
   .color-swatch,
   .btn,
-  .camera-video {
+  .camera-video,
+  .fullscreen-dock {
     transition: none;
   }
 }

@@ -160,9 +160,14 @@ export function useAirWritingController({
   initialSize,
 }: UseAirWritingControllerOptions) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fullscreenHostRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const artworkCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cursorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isPseudoFullscreen, setIsPseudoFullscreen] = useState(false);
+  const [isFullscreenOptionsOpen, setIsFullscreenOptionsOpen] = useState(true);
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
   const [cameraError, setCameraError] = useState<CameraErrorInfo | null>(null);
@@ -933,8 +938,66 @@ export function useAirWritingController({
     };
   }, [handleTrackingDropped, releaseMediaStream]);
 
+  const isFullscreen = isNativeFullscreen || isPseudoFullscreen;
+
+  const exitFullscreen = useCallback(async () => {
+    setIsPseudoFullscreen(false);
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore if document already exited fullscreen.
+      }
+    }
+    setIsNativeFullscreen(false);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    if (isFullscreen) {
+      await exitFullscreen();
+      return;
+    }
+
+    setIsFullscreenOptionsOpen(true);
+    const host = fullscreenHostRef.current;
+    if (host && typeof host.requestFullscreen === 'function' && document.fullscreenEnabled !== false) {
+      try {
+        await host.requestFullscreen();
+        setIsNativeFullscreen(true);
+        return;
+      } catch {
+        // Fall back to full-viewport CSS studio mode when native Fullscreen API is blocked (e.g. iOS Safari).
+      }
+    }
+    setIsPseudoFullscreen(true);
+  }, [exitFullscreen, isFullscreen]);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const active = document.fullscreenElement === fullscreenHostRef.current;
+      setIsNativeFullscreen(active);
+      requestAnimationFrame(() => {
+        syncCanvasResolution();
+      });
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, [syncCanvasResolution]);
+
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      syncCanvasResolution();
+    });
+  }, [isFullscreen, syncCanvasResolution]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && isPseudoFullscreen) {
+        event.preventDefault();
+        setIsPseudoFullscreen(false);
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -957,7 +1020,7 @@ export function useAirWritingController({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [redo, undo]);
+  }, [isPseudoFullscreen, redo, undo]);
 
   useEffect(() => {
     window.__AIR_WRITING_TEST_BRIDGE__ = {
@@ -985,9 +1048,16 @@ export function useAirWritingController({
 
   return {
     videoRef,
+    fullscreenHostRef,
     stageRef,
     artworkCanvasRef,
     cursorCanvasRef,
+    isFullscreen,
+    isPseudoFullscreen,
+    isFullscreenOptionsOpen,
+    setIsFullscreenOptionsOpen,
+    toggleFullscreen,
+    exitFullscreen,
     cameraStatus,
     cameraError,
     cameras,

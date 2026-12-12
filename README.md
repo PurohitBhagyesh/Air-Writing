@@ -24,8 +24,9 @@
   - **Zero Redundant Inference**: Skips MediaPipe inference when `video.currentTime` has not advanced, cutting CPU/GPU load on 60Hz/120Hz screens with 30fps cameras.
   - **Offscreen Stroke Cache & Discrete UI State**: Finished strokes are cached on an offscreen canvas (`committedCacheRef`), and React state updates only on discrete status transitions (`Standby` / `Hovering` / `Drawing`).
   - **Mobile Studio Ergonomics**: Switches to a portrait `4:5` viewfinder below `720px`, enlarges coarse touch targets (`>= 40px`), caps Retina DPR (`1.5x` on coarse pointers), respects safe-area insets, and provides a **Front / Rear** camera flip toggle (automatically disabling mirroring for the rear camera).
-- **Exports & Overlays**:
+- **Exports, Overlays & Fullscreen Studio**:
   - Viewfinder toggles (**Grid**, **Skeleton**, **Dim**, **Mirror**), multi-camera **device selector**, **Snapshot** (composite video + strokes), **Copy PNG** (clipboard), and **Download PNG** (transparent artwork only).
+  - **Fullscreen Mode with Bottom Options Slider**: Expands the camera stage to fill the screen (with automatic CSS full-viewport fallback on iOS Safari) and includes a collapsible bottom **Options** drawer containing Camera, Mode (`Draw` / `Shape`), Ink, Size slider, Viewfinder toggles, Undo/Redo/Clear, Snapshot, and Download PNG.
 - **Accessible & Resilient**: Keyboard-accessible controls, ARIA live status updates, automatic stroke termination on tab hide (`visibilitychange`), and recovery guidance for permission denied, no camera detected, busy camera, or unexpected disconnect.
 
 ---
@@ -60,10 +61,11 @@ npm run preview
 
 - **Pinch to draw. Release to move.** — Pinch thumb tip and index fingertip together to paint; release to lift the brush.
 - **Ink & Size** — Pick a preset color swatch, open the custom `+` color picker, and adjust brush size (`4px`–`32px`). Existing strokes preserve their original color and size.
-- **Viewfinder Bar** — Toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), switch cameras when multiple inputs are connected, or take a **Snapshot**.
+- **Viewfinder Bar** — Switch between **Draw** and **Shape** modes, toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), select cameras when multiple inputs are connected, take a **Snapshot**, or enter **Fullscreen** (with the slide-up/down bottom **Options** dock).
 - **Keyboard Shortcuts**:
   - `Cmd/Ctrl + Z` — Undo Last Stroke
   - `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y` — Redo
+  - `Esc` — Exit Fullscreen
 
 ---
 
@@ -105,6 +107,8 @@ npm run test:e2e
 └── src/
     ├── __tests__/                    # Vitest unit & component tests
     ├── components/
+    │   ├── BrushColorControl.tsx     # Shared ink swatch & custom color picker control
+    │   ├── FullscreenDock.tsx        # Collapsible bottom options slider for fullscreen mode
     │   ├── PreviewStage.tsx          # Video stage, dual canvases, viewfinder bar, error/status overlays
     │   └── Toolbar.tsx               # Camera, ink, size, undo/redo/clear/copy/download controls
     ├── drawing/

@@ -1,7 +1,7 @@
 import { Copy, Download, Redo2, Trash2, Undo2, Video, VideoOff } from 'lucide-react';
 import { useId } from 'react';
-import { BRUSH_COLORS } from '../drawing/palette';
 import type { BrushSettings, CameraStatus } from '../tracking/types';
+import { BrushColorControl } from './BrushColorControl';
 
 export interface ToolbarProps {
   cameraStatus: CameraStatus;
@@ -33,7 +33,6 @@ export function Toolbar({
   onCopyPng,
 }: ToolbarProps) {
   const sizeSliderId = useId();
-  const customColorId = useId();
 
   const isCameraRunning = cameraStatus === 'active' || cameraStatus === 'starting';
 
@@ -57,34 +56,7 @@ export function Toolbar({
 
       <div className="toolbar-group toolbar-colors" role="group" aria-label="Brush color">
         <span className="control-label">Ink</span>
-        <div className="swatch-row">
-          {BRUSH_COLORS.map((preset) => {
-            const isSelected = brush.color.toLowerCase() === preset.value.toLowerCase();
-            return (
-              <button
-                key={preset.value}
-                type="button"
-                className={`color-swatch${isSelected ? ' is-selected' : ''}`}
-                style={{ '--swatch-color': preset.value } as React.CSSProperties}
-                aria-label={`Brush color ${preset.name}`}
-                aria-pressed={isSelected}
-                onClick={() => onBrushChange({ ...brush, color: preset.value })}
-              />
-            );
-          })}
-          <label className="custom-color-picker" htmlFor={customColorId} title="Custom brush color">
-            <span className="visually-hidden">Custom brush color</span>
-            <input
-              id={customColorId}
-              type="color"
-              value={brush.color}
-              onChange={(event) => onBrushChange({ ...brush, color: event.target.value })}
-            />
-            <span className="custom-color-ring" aria-hidden="true">
-              +
-            </span>
-          </label>
-        </div>
+        <BrushColorControl brush={brush} onBrushChange={onBrushChange} />
       </div>
 
       <div className="toolbar-divider" aria-hidden="true" />

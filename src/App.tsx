@@ -40,9 +40,16 @@ function getHandChannelBadge(
 export function App() {
   const {
     videoRef,
+    fullscreenHostRef,
     stageRef,
     artworkCanvasRef,
     cursorCanvasRef,
+    isFullscreen,
+    isPseudoFullscreen,
+    isFullscreenOptionsOpen,
+    setIsFullscreenOptionsOpen,
+    toggleFullscreen,
+    exitFullscreen,
     cameraStatus,
     cameraError,
     cameras,
@@ -132,6 +139,7 @@ export function App() {
 
         <div className="stage-grid">
           <PreviewStage
+            fullscreenHostRef={fullscreenHostRef}
             stageRef={stageRef}
             videoRef={videoRef}
             artworkCanvasRef={artworkCanvasRef}
@@ -141,15 +149,29 @@ export function App() {
             cameras={cameras}
             selectedDeviceId={selectedDeviceId}
             facingMode={facingMode}
+            brush={brush}
             mode={mode}
             trackingUiStatus={trackingUiStatus}
             studio={studio}
             hasArtwork={hasArtwork}
+            canRedo={canRedo}
+            isFullscreen={isFullscreen}
+            isPseudoFullscreen={isPseudoFullscreen}
+            isFullscreenOptionsOpen={isFullscreenOptionsOpen}
+            onToggleFullscreenOptions={setIsFullscreenOptionsOpen}
+            onToggleFullscreen={toggleFullscreen}
+            onExitFullscreen={exitFullscreen}
             onStartCamera={startCamera}
+            onStopCamera={stopCamera}
             onSwitchCamera={switchCamera}
             onFlipFacing={flipCameraFacing}
+            onBrushChange={setBrush}
             onModeChange={setMode}
             onStudioChange={setStudio}
+            onUndo={undo}
+            onRedo={redo}
+            onClear={clearCanvas}
+            onDownloadPng={downloadPng}
             onSaveSnapshot={saveSnapshot}
           />
 

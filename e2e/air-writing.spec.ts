@@ -832,4 +832,44 @@ test.describe('Air Writing End-to-End Demo', () => {
     expect(snappedKind).toBe('circle');
     await page.getByRole('button', { name: 'Stop Camera' }).click();
   });
+
+  test('supports Fullscreen mode with collapsible bottom Options slider', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    const fullscreenBtn = page.getByRole('button', { name: 'Enter fullscreen' });
+    await fullscreenBtn.click();
+
+    const dock = page.getByTestId('fullscreen-dock');
+    await expect(dock).toBeVisible();
+    await expect(dock).toHaveClass(/is-open/);
+
+    // Fullscreen stage expands to full viewport width
+    const stageSize = await page.evaluate(() => {
+      const rect = document.querySelector('.preview-stage')?.getBoundingClientRect();
+      return { width: rect?.width ?? 0, innerWidth: window.innerWidth };
+    });
+    expect(stageSize.width).toBeGreaterThanOrEqual(stageSize.innerWidth - 2);
+
+    // Slide options drawer down (collapse) and back up (expand)
+    const hideBtn = page.getByRole('button', { name: 'Hide options' });
+    await expect(hideBtn).toHaveAttribute('aria-expanded', 'true');
+    await hideBtn.click();
+    await expect(dock).toHaveClass(/is-collapsed/);
+
+    const showBtn = page.getByRole('button', { name: 'Options' });
+    await expect(showBtn).toHaveAttribute('aria-expanded', 'false');
+    await showBtn.click();
+    await expect(dock).toHaveClass(/is-open/);
+
+    // Toggle Shape mode from inside the fullscreen bottom options slider
+    const fsShapeBtn = dock.getByRole('button', { name: 'Shape' });
+    await fsShapeBtn.click();
+    await expect(fsShapeBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Exit fullscreen cleanly
+    await dock.getByRole('button', { name: 'Exit fullscreen' }).click();
+    await expect(dock).toBeHidden();
+  });
 });

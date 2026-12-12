@@ -6,6 +6,9 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-01757a?style=flat-square)
 ![Vite](https://img.shields.io/badge/Vite-8-072b2c?style=flat-square)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-Hand%20Landmarker-01949a?style=flat-square)
+![WebRTC](https://img.shields.io/badge/WebRTC-PeerJS%20Face%20%26%20Voice-01757a?style=flat-square)
+
+**Live Studio:** [airwritingcanvas.vercel.app](https://airwritingcanvas.vercel.app)
 
 ---
 
@@ -99,6 +102,7 @@ npm run test:e2e
 3. Your friend scans the QR code or enters the 6-digit code to join (`2/2 Live` max — a 3rd joiner is politely blocked).
 4. **Play together**:
    - Switch between **Split** (side-by-side boards) and **Co-Draw** (draw on one shared canvas while keeping separate Undo history).
+   - **See each other's face** live behind friend's drawings over WebRTC with a 1-tap **Face On / Face Off** privacy toggle (and automatic front/rear camera mirror alignment).
    - Toggle **Mic On / Mute Mic** and **Audio On / Audio Muted** to talk live while sketching.
    - Use **Live Chat** to talk or guess drawings, tap **Show Drawing** to drop your current artwork into chat, send floating reactions (`✨`, `🔥`, `👏`, `😂`, `❤️`), generate a random **Prompt**, and race a **60s** timer.
 
@@ -130,13 +134,13 @@ npm run test:e2e
     ├── collab/
     │   ├── prompts.ts                # Curated drawing game prompts & 6-digit room code helpers
     │   ├── qr.ts                     # Offline QR & shareable ?room=XXXXXX invite URL generator
-    │   ├── roomTransport.ts          # Dual PeerJS WebRTC (data + mic audio) & BroadcastChannel transport
-    │   └── types.ts                  # Room state, wire messages, chat, and reaction types
+    │   ├── roomTransport.ts          # Dual PeerJS WebRTC (data + face video + mic audio) & BroadcastChannel
+    │   └── types.ts                  # Room state, wire messages, chat, media, and reaction types
     ├── components/
     │   ├── BrushColorControl.tsx     # Shared ink swatch & custom color picker control
     │   ├── FullscreenDock.tsx        # Centered 3-symbol camera bar + collapsible options slider
     │   ├── PreviewStage.tsx          # Edge-to-edge video stage, dual canvases, viewfinder bar, overlays
-    │   ├── ShareRoomPanel.tsx        # Split-screen friend board, QR/code invite, chat, mic & fun controls
+    │   ├── ShareRoomPanel.tsx        # Split-screen friend board + face video, QR/code invite, chat & mic
     │   └── Toolbar.tsx               # Camera, ink, size, undo/redo/clear/export & Share Canvas controls
     ├── drawing/
     │   ├── palette.ts                # Preset brush color swatches
@@ -144,7 +148,7 @@ npm run test:e2e
     │   └── strokeEngine.ts           # Stroke state, optical crosshair cursors, PNG/snapshot export
     ├── hooks/
     │   ├── useAirWritingController.ts # Camera lifecycle, throttled rAF loop, dual-hand & Co-Draw sync
-    │   └── useShareRoom.ts           # 2-person room session, WebRTC voice, chat, prompts & timer
+    │   └── useShareRoom.ts           # 2-person room session, WebRTC face/voice, chat, prompts & timer
     └── tracking/
         ├── cameraErrors.ts           # Browser camera error & disconnect recovery mapping
         ├── coordinates.ts            # Mirrored & object-fit: cover coordinate mapping

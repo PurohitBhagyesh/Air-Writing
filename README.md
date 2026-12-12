@@ -33,7 +33,7 @@
   - **Mobile Studio Ergonomics**: Switches to a portrait `4:5` viewfinder below `720px`, enlarges coarse touch targets (`>= 40px`), caps Retina DPR (`1.5x` on coarse pointers), respects safe-area insets, and provides a **Front / Rear** camera flip toggle (automatically disabling mirroring for the rear camera).
 - **Exports, Overlays & Fullscreen Studio**:
   - Viewfinder toggles (**Grid**, **Skeleton**, **Dim**, **Mirror**), multi-camera **device selector**, **Snapshot** (composite video + strokes), **Copy PNG** (clipboard), and **Download PNG** (transparent artwork only).
-  - **Fullscreen Mode with 3-Symbol Camera Bar & Collapsible Options Slider**: Expands the camera stage to fill the screen (with automatic CSS full-viewport fallback on iOS Safari). A persistent centered bottom camera bar keeps **Flip Camera** (left), **Start / Stop Camera** shutter (center), and **Draw / Shape** mode toggle (right) always within thumb reach, with a slide-up/down **Options** drawer above it containing Ink, Size slider, Grid/Skeleton/Dim/Mirror toggles, Undo/Redo/Clear, Snapshot, and Download PNG.
+  - **Fullscreen & Fullscreen Split Mode**: Expands solo or Share Canvas split-screen to fill the viewport edge-to-edge (with automatic CSS full-viewport fallback on iOS Safari). On desktop split fullscreen, the 3-symbol bottom camera bar (**Flip** / **Camera Shutter** / **Mode** + collapsible **Options** slider + quick **Share** toggle) stays centered under your camera half while Friend's board & Live Chat fill the right half; on phones, Friend's live board sits cleanly above your camera canvas.
 - **Accessible & Resilient**: Keyboard-accessible controls, ARIA live status updates, automatic stroke termination on tab hide (`visibilitychange`), and recovery guidance for permission denied, no camera detected, busy camera, or unexpected disconnect.
 
 ---
@@ -68,7 +68,7 @@ npm run preview
 
 - **Pinch to draw. Release to move.** — Pinch thumb tip and index fingertip together to paint; release to lift the brush.
 - **Ink & Size** — Pick a preset color swatch, open the custom `+` color picker, and adjust brush size (`4px`–`32px`). Existing strokes preserve their original color and size.
-- **Viewfinder Bar & Fullscreen Dock** — Switch between **Draw** and **Shape** modes, toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), select cameras when multiple inputs are connected, take a **Snapshot**, or enter **Fullscreen** for the centered 3-symbol camera bar (**Flip** / **Camera Shutter** / **Mode**) and collapsible **Options** slider.
+- **Viewfinder Bar & Fullscreen Dock** — Switch between **Draw** and **Shape** modes, toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), select cameras when multiple inputs are connected, take a **Snapshot**, or enter **Fullscreen** (including **Fullscreen Split**) with the centered 3-symbol camera bar (**Flip** / **Camera Shutter** / **Mode**), quick **Share** pill, and collapsible **Options** slider.
 - **Share Canvas** — Click **Share Canvas** in the toolbar to split the screen, create a 2-person room with a **6-digit code & QR code** (or join via code/QR scan on phone), toggle **Face On/Off**, **Mic / Mute Audio**, send **Live Chat** messages, tap **Show Drawing** to share a canvas card, and use **Reactions**, **Prompts**, or the **60s Timer**.
 - **Keyboard Shortcuts**:
   - `Cmd/Ctrl + Z` — Undo Last Stroke
@@ -138,7 +138,7 @@ npm run test:e2e
     │   └── types.ts                  # Room state, wire messages, chat, media, and reaction types
     ├── components/
     │   ├── BrushColorControl.tsx     # Shared ink swatch & custom color picker control
-    │   ├── FullscreenDock.tsx        # Centered 3-symbol camera bar + collapsible options slider
+    │   ├── FullscreenDock.tsx        # Centered 3-symbol camera bar, Share pill & collapsible options slider
     │   ├── PreviewStage.tsx          # Edge-to-edge video stage, dual canvases, viewfinder bar, overlays
     │   ├── ShareRoomPanel.tsx        # Split-screen friend board + face video, QR/code invite, chat & mic
     │   └── Toolbar.tsx               # Camera, ink, size, undo/redo/clear/export & Share Canvas controls

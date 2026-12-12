@@ -686,9 +686,9 @@
 
 /* Signature Teal Blue card mirroring the Mint Green & Teal Blue studio pairing */
 .guide-card-teal {
-  background-color: var(--teal-brand);
-  border-color: rgba(7, 43, 44, 0.14);
-  color: var(--text-on-teal);
+  background-color: #01757a;
+  border-color: rgba(7, 43, 44, 0.16);
+  color: #f4f8f3;
 }
 
 .guide-heading {
@@ -700,21 +700,18 @@
 }
 
 .guide-card-teal .guide-heading {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background-color: rgba(7, 43, 44, 0.34);
-  color: #f2f7f1;
+  margin: 0 0 8px;
+  color: #dbe8d8;
 }
 
 .guide-instruction {
   margin: 0 0 16px;
   font-family: var(--font-serif);
-  font-size: 28px;
-  line-height: 1.08;
+  font-size: 26px;
+  line-height: 1.12;
   font-weight: 400;
   letter-spacing: -0.01em;
-  color: var(--mint-canvas);
+  color: #f4f8f3;
 }
 
 .guide-steps {
@@ -723,7 +720,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .guide-steps li {
@@ -732,10 +729,11 @@
   gap: 12px;
   padding: 12px;
   border-radius: 8px;
-  background-color: rgba(7, 43, 44, 0.34);
+  background-color: rgba(7, 43, 44, 0.22);
+  border: 1px solid rgba(219, 232, 216, 0.16);
   font-size: 13px;
   line-height: 1.4;
-  color: #f2f7f1;
+  color: #e6f0e4;
 }
 
 .guide-steps strong {

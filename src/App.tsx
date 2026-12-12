@@ -149,13 +149,17 @@ export function App() {
           <aside className="guide-panel" aria-label="Studio monitor and gesture guide">
             <div className="guide-card guide-card-teal">
               <h2 className="guide-heading">Gesture guide</h2>
-              <p className="guide-instruction">Pinch to draw. Release to move.</p>
+              <p className="guide-instruction">
+                Pinch to draw.{' '}
+                <br />
+                Release to move.
+              </p>
               <ul className="guide-steps">
                 <li>
                   <span className="legend-dot legend-hover" aria-hidden="true" />
                   <div>
                     <strong>Hovering</strong>
-                    <span>Open thumb and index finger to position the cursor</span>
+                    <span>Keep fingers open to aim the cursor</span>
                   </div>
                 </li>
                 <li>
@@ -166,7 +170,7 @@ export function App() {
                   />
                   <div>
                     <strong>Drawing</strong>
-                    <span>Pinch with one or both hands to paint simultaneously</span>
+                    <span>Pinch thumb and index with one or both hands</span>
                   </div>
                 </li>
               </ul>

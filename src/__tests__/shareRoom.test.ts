@@ -49,7 +49,7 @@ describe('RoomTransport max-2 capacity & sync', () => {
       senderName: 'Host',
       callbacks: {
         onStatusChange: () => {},
-        onRemoteAudioStream: () => {},
+        onRemoteMediaStream: () => {},
         onMessage: (msg) => {
           hostMsgs.push(msg);
           if (msg.type === 'hello') {
@@ -63,6 +63,9 @@ describe('RoomTransport max-2 capacity & sync', () => {
               shareMode: 'split',
               promptWord: null,
               roundEndAtMs: null,
+              faceEnabled: true,
+              micEnabled: false,
+              mirrored: true,
             });
           }
         },
@@ -78,7 +81,7 @@ describe('RoomTransport max-2 capacity & sync', () => {
         onStatusChange: (e) => {
           guestStatus = e.status;
         },
-        onRemoteAudioStream: () => {},
+        onRemoteMediaStream: () => {},
         onMessage: (msg) => {
           guestMsgs.push(msg);
         },
@@ -98,7 +101,7 @@ describe('RoomTransport max-2 capacity & sync', () => {
         onStatusChange: (e) => {
           thirdStatus = e.status;
         },
-        onRemoteAudioStream: () => {},
+        onRemoteMediaStream: () => {},
         onMessage: () => {},
       },
     });
@@ -124,6 +127,22 @@ describe('RoomTransport max-2 capacity & sync', () => {
     expect(guestMsgs.some((m) => m.type === 'chat' && m.message.text === 'Hello friend!')).toBe(
       true
     );
+
+    // Verify media-state (face + mic + mirror) syncs cleanly
+    host.send({
+      type: 'media-state',
+      msgId: nextMessageId('host-1'),
+      senderId: 'host-1',
+      faceEnabled: true,
+      micEnabled: true,
+      mirrored: false,
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(
+      guestMsgs.some(
+        (m) => m.type === 'media-state' && m.faceEnabled === true && m.mirrored === false
+      )
+    ).toBe(true);
 
     thirdPeer.destroy();
     guest1.destroy();

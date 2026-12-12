@@ -176,6 +176,7 @@ export function useAirWritingController({
   const [isFullscreenOptionsOpen, setIsFullscreenOptionsOpen] = useState(true);
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
+  const [localVideoStream, setLocalVideoStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState<CameraErrorInfo | null>(null);
   const [cameras, setCameras] = useState<CameraDeviceOption[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
@@ -706,6 +707,7 @@ export function useAirWritingController({
       }
       streamRef.current = null;
     }
+    setLocalVideoStream(null);
 
     if (videoRef.current) {
       videoRef.current.pause();
@@ -852,6 +854,7 @@ export function useAirWritingController({
         }
 
         streamRef.current = acquiredStream;
+        setLocalVideoStream(acquiredStream);
 
         const videoTracks = acquiredStream.getVideoTracks();
         const onEnded = () => {
@@ -1182,6 +1185,7 @@ export function useAirWritingController({
     toggleFullscreen,
     exitFullscreen,
     cameraStatus,
+    localVideoStream,
     cameraError,
     cameras,
     selectedDeviceId,

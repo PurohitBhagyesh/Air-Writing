@@ -12,6 +12,8 @@ import {
   Share2,
   Sparkles,
   Users,
+  Video,
+  VideoOff,
   Volume2,
   VolumeX,
   X,
@@ -48,6 +50,10 @@ export interface ShareRoomPanelProps {
   unreadChatCount: number;
   onClearUnreadChat: () => void;
   reactions: FloatingReaction[];
+  faceEnabled: boolean;
+  remoteFaceEnabled: boolean;
+  remoteMirrored: boolean;
+  remoteHasVideoTrack: boolean;
   micEnabled: boolean;
   isMicMuted: boolean;
   isSpeakerMuted: boolean;
@@ -55,7 +61,7 @@ export interface ShareRoomPanelProps {
   micError: string | null;
   promptWord: string | null;
   timerRemainingSec: number | null;
-  attachRemoteAudioEl: (el: HTMLAudioElement | null) => void;
+  attachRemoteVideoEl: (el: HTMLVideoElement | null) => void;
   onCreateRoom: () => void;
   onJoinRoom: (code?: string) => void;
   onLeaveRoom: () => void;
@@ -63,6 +69,7 @@ export interface ShareRoomPanelProps {
   onSendChat: (text: string) => void;
   onShowDrawing: () => void;
   onSendReaction: (emoji: string) => void;
+  onToggleFaceShare: () => void;
   onToggleMic: () => void;
   onToggleSpeakerMute: () => void;
   onCyclePrompt: () => void;
@@ -97,6 +104,10 @@ export function ShareRoomPanel({
   unreadChatCount,
   onClearUnreadChat,
   reactions,
+  faceEnabled,
+  remoteFaceEnabled,
+  remoteMirrored,
+  remoteHasVideoTrack,
   micEnabled,
   isMicMuted,
   isSpeakerMuted,
@@ -104,7 +115,7 @@ export function ShareRoomPanel({
   micError,
   promptWord,
   timerRemainingSec,
-  attachRemoteAudioEl,
+  attachRemoteVideoEl,
   onCreateRoom,
   onJoinRoom,
   onLeaveRoom,
@@ -112,6 +123,7 @@ export function ShareRoomPanel({
   onSendChat,
   onShowDrawing,
   onSendReaction,
+  onToggleFaceShare,
   onToggleMic,
   onToggleSpeakerMute,
   onCyclePrompt,
@@ -260,6 +272,7 @@ export function ShareRoomPanel({
   };
 
   const micActive = micEnabled && !isMicMuted;
+  const remoteFaceVisible = isConnected && remoteFaceEnabled && remoteHasVideoTrack;
 
   return (
     <aside
@@ -267,7 +280,6 @@ export function ShareRoomPanel({
       aria-label="Share Canvas room, voice, and chat"
       data-testid="share-room-panel"
     >
-      <audio ref={attachRemoteAudioEl} autoPlay playsInline className="visually-hidden" />
 
       <header className="share-panel-header">
         <div className="share-header-left">
@@ -451,9 +463,25 @@ export function ShareRoomPanel({
             </div>
           )}
 
-          {/* Voice, Audio Mute & Split/Co-Draw Controls */}
+          {/* Video Face, Voice, Audio Mute & Split/Co-Draw Controls */}
           <div className="share-controls-strip">
             <div className="share-voice-group">
+              <button
+                type="button"
+                className={`btn btn-sm ${faceEnabled ? 'btn-primary' : 'btn-secondary'}`}
+                aria-pressed={faceEnabled}
+                onClick={onToggleFaceShare}
+                data-testid="room-face-btn"
+                title={faceEnabled ? 'Hide your camera face from friend' : 'Show your face camera to friend'}
+              >
+                {faceEnabled ? (
+                  <Video size={15} strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <VideoOff size={15} strokeWidth={1.5} aria-hidden="true" />
+                )}
+                {faceEnabled ? 'Face On' : 'Face Off'}
+              </button>
+
               <button
                 type="button"
                 className={`btn btn-sm ${micActive ? 'btn-primary' : 'btn-secondary'}`}
@@ -552,6 +580,15 @@ export function ShareRoomPanel({
             className={`friend-board-section ${mobileView === 'chat' ? 'is-mobile-hidden' : ''}`}
           >
             <div className="friend-stage" ref={friendWrapRef}>
+              <video
+                ref={attachRemoteVideoEl}
+                className={`friend-video ${remoteMirrored ? 'is-mirrored' : ''} ${
+                  remoteFaceVisible ? 'is-visible' : ''
+                }`}
+                autoPlay
+                playsInline
+                muted={isSpeakerMuted}
+              />
               <canvas
                 ref={friendCanvasRef}
                 className="friend-canvas"
@@ -562,6 +599,9 @@ export function ShareRoomPanel({
                 <span className="friend-name-pill">
                   <span className={`friend-dot ${isConnected ? 'is-online' : ''}`} />
                   {isConnected ? `${peerName}'s Board` : 'Waiting for friend...'}
+                  {isConnected && remoteFaceEnabled && (
+                    <Video size={12} strokeWidth={1.8} aria-label="Friend face video active" />
+                  )}
                   {isConnected && remoteMicEnabled && (
                     <Mic size={12} strokeWidth={1.8} aria-label="Friend mic active" />
                   )}

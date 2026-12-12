@@ -39,6 +39,7 @@ export function App() {
     toggleFullscreen,
     exitFullscreen,
     cameraStatus,
+    localVideoStream,
     cameraError,
     cameras,
     selectedDeviceId,
@@ -79,6 +80,8 @@ export function App() {
   const shareRoom = useShareRoom({
     getLocalStrokes,
     getCanvasAspect: getCanvasSize,
+    localVideoStream,
+    localMirrored: studio.mirrored,
   });
 
   useEffect(() => {
@@ -208,6 +211,10 @@ export function App() {
                 unreadChatCount={shareRoom.unreadChatCount}
                 onClearUnreadChat={shareRoom.clearUnreadChat}
                 reactions={shareRoom.reactions}
+                faceEnabled={shareRoom.faceEnabled}
+                remoteFaceEnabled={shareRoom.remoteFaceEnabled}
+                remoteMirrored={shareRoom.remoteMirrored}
+                remoteHasVideoTrack={shareRoom.remoteHasVideoTrack}
                 micEnabled={shareRoom.micEnabled}
                 isMicMuted={shareRoom.isMicMuted}
                 isSpeakerMuted={shareRoom.isSpeakerMuted}
@@ -215,7 +222,7 @@ export function App() {
                 micError={shareRoom.micError}
                 promptWord={shareRoom.promptWord}
                 timerRemainingSec={shareRoom.timerRemainingSec}
-                attachRemoteAudioEl={shareRoom.attachRemoteAudioEl}
+                attachRemoteVideoEl={shareRoom.attachRemoteVideoEl}
                 onCreateRoom={shareRoom.createRoom}
                 onJoinRoom={shareRoom.joinRoom}
                 onLeaveRoom={shareRoom.leaveRoom}
@@ -223,6 +230,7 @@ export function App() {
                 onSendChat={shareRoom.sendChatMessage}
                 onShowDrawing={shareRoom.sendShowDrawing}
                 onSendReaction={shareRoom.sendReaction}
+                onToggleFaceShare={shareRoom.toggleFaceShare}
                 onToggleMic={shareRoom.toggleMic}
                 onToggleSpeakerMute={shareRoom.toggleSpeakerMute}
                 onCyclePrompt={shareRoom.cyclePrompt}

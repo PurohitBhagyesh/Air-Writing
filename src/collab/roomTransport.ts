@@ -7,7 +7,7 @@ export interface RoomTransportCallbacks {
     status: 'waiting' | 'connected' | 'full' | 'error';
     reason?: string;
   }) => void;
-  onRemoteAudioStream: (stream: MediaStream | null) => void;
+  onRemoteMediaStream: (stream: MediaStream | null) => void;
 }
 
 export interface RoomTransportConfig {
@@ -20,7 +20,10 @@ export interface RoomTransportConfig {
 
 export interface RoomTransportHandle {
   send: (message: RoomWireMessage) => void;
-  setLocalAudioStream: (stream: MediaStream | null) => void;
+  setLocalMediaStreams: (streams: {
+    audioStream: MediaStream | null;
+    videoStream: MediaStream | null;
+  }) => void;
   destroy: () => void;
 }
 
@@ -47,8 +50,46 @@ export function createRoomTransport(config: RoomTransportConfig): RoomTransportH
   let occupiedPeerJsId: string | null = null;
   let peerConn: DataConnection | null = null;
   let mediaCall: MediaConnection | null = null;
-  let localAudioStream: MediaStream | null = null;
+  let clonedOutgoingStream: MediaStream | null = null;
+  let audioStreamRef: MediaStream | null = null;
+  let videoStreamRef: MediaStream | null = null;
   let peerInstance: PeerType | null = null;
+
+  const stopClonedOutgoingStream = () => {
+    if (clonedOutgoingStream) {
+      for (const track of clonedOutgoingStream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      }
+      clonedOutgoingStream = null;
+    }
+  };
+
+  const buildOutgoingStream = (): MediaStream | null => {
+    stopClonedOutgoingStream();
+    if (typeof MediaStream === 'undefined') {
+      return null;
+    }
+    const tracks: MediaStreamTrack[] = [];
+    if (audioStreamRef) {
+      for (const track of audioStreamRef.getAudioTracks()) {
+        tracks.push(track.clone());
+      }
+    }
+    if (videoStreamRef) {
+      for (const track of videoStreamRef.getVideoTracks()) {
+        tracks.push(track.clone());
+      }
+    }
+    if (tracks.length === 0) {
+      return null;
+    }
+    clonedOutgoingStream = new MediaStream(tracks);
+    return clonedOutgoingStream;
+  };
 
   const seenMsgIds = new Set<string>();
   const trackMsgId = (msgId: string): boolean => {
@@ -144,7 +185,7 @@ export function createRoomTransport(config: RoomTransportConfig): RoomTransportH
           }
           peerConn = null;
         }
-        callbacks.onRemoteAudioStream(null);
+        callbacks.onRemoteMediaStream(null);
         callbacks.onStatusChange({ status: 'waiting' });
         callbacks.onMessage(msg);
         return;
@@ -162,12 +203,13 @@ export function createRoomTransport(config: RoomTransportConfig): RoomTransportH
         occupiedPeerId = msg.senderId;
         callbacks.onStatusChange({ status: 'connected' });
         callbacks.onMessage(msg);
+        syncMediaCall();
         return;
       }
 
       if (msg.type === 'peer-left') {
         occupiedPeerId = null;
-        callbacks.onRemoteAudioStream(null);
+        callbacks.onRemoteMediaStream(null);
         callbacks.onStatusChange({
           status: 'error',
           reason: 'Host ended the Share Canvas session.',
@@ -224,14 +266,29 @@ export function createRoomTransport(config: RoomTransportConfig): RoomTransportH
     mediaCall = call;
     call.on('stream', (remoteStream) => {
       if (!destroyed) {
-        callbacks.onRemoteAudioStream(remoteStream);
+        callbacks.onRemoteMediaStream(remoteStream);
       }
     });
     call.on('close', () => {
       if (!destroyed && mediaCall === call) {
-        callbacks.onRemoteAudioStream(null);
+        callbacks.onRemoteMediaStream(null);
       }
     });
+  };
+
+  const syncMediaCall = () => {
+    const outgoing = buildOutgoingStream();
+    if (destroyed || !peerInstance || !peerInstance.open || !outgoing) {
+      return;
+    }
+    const targetPeer = role === 'guest' ? hostPeerId : occupiedPeerJsId;
+    if (!targetPeer) return;
+    try {
+      const call = peerInstance.call(targetPeer, outgoing);
+      wireMediaCall(call);
+    } catch {
+      // Ignore transient WebRTC call errors
+    }
   };
 
   void (async () => {
@@ -257,7 +314,8 @@ export function createRoomTransport(config: RoomTransportConfig): RoomTransportH
         }
         wireMediaCall(call);
         try {
-          call.answer(localAudioStream ?? undefined);
+          const outgoing = buildOutgoingStream();
+          call.answer(outgoing ?? undefined);
         } catch {
           // ignore
         }
@@ -296,7 +354,7 @@ export function createRoomTransport(config: RoomTransportConfig): RoomTransportH
               peerConn = null;
               occupiedPeerId = null;
               occupiedPeerJsId = null;
-              callbacks.onRemoteAudioStream(null);
+              callbacks.onRemoteMediaStream(null);
               callbacks.onStatusChange({ status: 'waiting' });
               callbacks.onMessage({
                 type: 'peer-left',
@@ -340,40 +398,31 @@ export function createRoomTransport(config: RoomTransportConfig): RoomTransportH
     }
   })();
 
-  const syncAudioCall = () => {
-    if (destroyed || !peerInstance || !peerInstance.open || !localAudioStream) {
-      return;
-    }
-    const targetPeer = role === 'guest' ? hostPeerId : occupiedPeerJsId;
-    if (!targetPeer) return;
-    try {
-      const call = peerInstance.call(targetPeer, localAudioStream);
-      wireMediaCall(call);
-    } catch {
-      // Ignore transient WebRTC call errors
-    }
-  };
-
   return {
     send(message: RoomWireMessage): void {
       sendRaw(message);
     },
-    setLocalAudioStream(stream: MediaStream | null): void {
-      localAudioStream = stream;
-      if (stream) {
-        syncAudioCall();
-      } else if (mediaCall) {
-        try {
-          mediaCall.close();
-        } catch {
-          // ignore
+    setLocalMediaStreams({ audioStream, videoStream }): void {
+      audioStreamRef = audioStream;
+      videoStreamRef = videoStream;
+      if (audioStream || videoStream) {
+        syncMediaCall();
+      } else {
+        stopClonedOutgoingStream();
+        if (mediaCall) {
+          try {
+            mediaCall.close();
+          } catch {
+            // ignore
+          }
+          mediaCall = null;
         }
-        mediaCall = null;
       }
     },
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
+      stopClonedOutgoingStream();
       try {
         const leaveMsg: RoomWireMessage = {
           type: 'peer-left',

@@ -1026,7 +1026,18 @@ test.describe('Air Writing End-to-End Demo', () => {
     await expect(thirdPage.getByRole('alert')).toContainText('Room is full');
     await thirdPage.close();
 
-    // Audio Speaker Mute toggle & Mic toggle check
+    // Face video & Audio Speaker Mute toggle checks
+    const faceBtn = hostPage.getByTestId('room-face-btn');
+    await expect(faceBtn).toHaveText(/Face On/);
+    await expect(guestPage.locator('.friend-video')).toHaveAttribute('playsinline', '');
+    await faceBtn.click();
+    await expect(faceBtn).toHaveText(/Face Off/);
+    await expect(
+      guestPage.getByLabel('Friend face video active')
+    ).toBeHidden();
+    await faceBtn.click();
+    await expect(faceBtn).toHaveText(/Face On/);
+
     const speakerBtn = hostPage.getByTestId('room-speaker-btn');
     await expect(speakerBtn).toHaveText(/Audio On/);
     await speakerBtn.click();

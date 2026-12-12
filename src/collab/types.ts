@@ -63,6 +63,9 @@ export type RoomWireMessage =
       shareMode: ShareMode;
       promptWord: string | null;
       roundEndAtMs: number | null;
+      faceEnabled: boolean;
+      micEnabled: boolean;
+      mirrored: boolean;
     }
   | {
       type: 'room-full';
@@ -106,6 +109,14 @@ export type RoomWireMessage =
       msgId: string;
       senderId: string;
       micEnabled: boolean;
+    }
+  | {
+      type: 'media-state';
+      msgId: string;
+      senderId: string;
+      faceEnabled: boolean;
+      micEnabled: boolean;
+      mirrored: boolean;
     }
   | {
       type: 'share-mode';

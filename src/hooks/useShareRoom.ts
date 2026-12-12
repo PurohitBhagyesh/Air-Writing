@@ -33,13 +33,20 @@ function makeClientId(): string {
 export interface UseShareRoomOptions {
   getLocalStrokes: () => Stroke[];
   getCanvasAspect: () => { width: number; height: number };
+  localVideoStream: MediaStream | null;
+  localMirrored: boolean;
 }
 
-export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomOptions) {
+export function useShareRoom({
+  getLocalStrokes,
+  getCanvasAspect,
+  localVideoStream,
+  localMirrored,
+}: UseShareRoomOptions) {
   const clientIdRef = useRef<string>(makeClientId());
   const transportRef = useRef<RoomTransportHandle | null>(null);
   const localAudioStreamRef = useRef<MediaStream | null>(null);
-  const remoteAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const remoteMediaElRef = useRef<HTMLVideoElement | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const lastCursorSentAtRef = useRef<number>(0);
 
@@ -63,6 +70,11 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
 
+  const [faceEnabled, setFaceEnabled] = useState(true);
+  const [remoteFaceEnabled, setRemoteFaceEnabled] = useState(true);
+  const [remoteMirrored, setRemoteMirrored] = useState(true);
+  const [remoteHasVideoTrack, setRemoteHasVideoTrack] = useState(false);
+
   const [micEnabled, setMicEnabled] = useState(false);
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
@@ -79,6 +91,9 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
   const localNameRef = useRef<string>(localName);
   const promptWordRef = useRef<string | null>(promptWord);
   const roundEndAtMsRef = useRef<number | null>(roundEndAtMs);
+  const faceEnabledRef = useRef<boolean>(faceEnabled);
+  const localMirroredRef = useRef<boolean>(localMirrored);
+  const localVideoStreamRef = useRef<MediaStream | null>(localVideoStream);
   const micEnabledRef = useRef<boolean>(micEnabled);
   const isMicMutedRef = useRef<boolean>(isMicMuted);
 
@@ -89,9 +104,24 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
     localNameRef.current = localName;
     promptWordRef.current = promptWord;
     roundEndAtMsRef.current = roundEndAtMs;
+    faceEnabledRef.current = faceEnabled;
+    localMirroredRef.current = localMirrored;
+    localVideoStreamRef.current = localVideoStream;
     micEnabledRef.current = micEnabled;
     isMicMutedRef.current = isMicMuted;
-  }, [status, role, shareMode, localName, promptWord, roundEndAtMs, micEnabled, isMicMuted]);
+  }, [
+    status,
+    role,
+    shareMode,
+    localName,
+    promptWord,
+    roundEndAtMs,
+    faceEnabled,
+    localMirrored,
+    localVideoStream,
+    micEnabled,
+    isMicMuted,
+  ]);
 
   const stopLocalMicStream = useCallback(() => {
     if (localAudioStreamRef.current) {
@@ -104,7 +134,10 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
       }
       localAudioStreamRef.current = null;
     }
-    transportRef.current?.setLocalAudioStream(null);
+    transportRef.current?.setLocalMediaStreams({
+      audioStream: null,
+      videoStream: faceEnabledRef.current ? localVideoStreamRef.current : null,
+    });
     setMicEnabled(false);
     setIsMicMuted(false);
   }, []);
@@ -117,8 +150,9 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
       }
       stopLocalMicStream();
       remoteStreamRef.current = null;
-      if (remoteAudioElRef.current) {
-        remoteAudioElRef.current.srcObject = null;
+      setRemoteHasVideoTrack(false);
+      if (remoteMediaElRef.current) {
+        remoteMediaElRef.current.srcObject = null;
       }
       setRoomCode('');
       setRole(null);
@@ -126,6 +160,8 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
       setStatusMessage(nextMessage);
       setPeerName('Friend');
       setRemoteMicEnabled(false);
+      setRemoteFaceEnabled(true);
+      setRemoteMirrored(true);
       setRemoteCanvas({ strokes: [], cursor: null });
       setChatMessages([]);
       setUnreadChatCount(0);
@@ -150,9 +186,9 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
     }, 2200);
   }, []);
 
-  const attachRemoteAudioEl = useCallback(
-    (el: HTMLAudioElement | null) => {
-      remoteAudioElRef.current = el;
+  const attachRemoteVideoEl = useCallback(
+    (el: HTMLVideoElement | null) => {
+      remoteMediaElRef.current = el;
       if (el) {
         el.muted = isSpeakerMuted;
         if (remoteStreamRef.current && el.srcObject !== remoteStreamRef.current) {
@@ -167,10 +203,33 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
   );
 
   useEffect(() => {
-    if (remoteAudioElRef.current) {
-      remoteAudioElRef.current.muted = isSpeakerMuted;
+    if (remoteMediaElRef.current) {
+      remoteMediaElRef.current.muted = isSpeakerMuted;
     }
   }, [isSpeakerMuted]);
+
+  // Keep WebRTC MediaStreams & peer media-state synced whenever camera/face/mic/mirror changes
+  useEffect(() => {
+    if (!transportRef.current || (status !== 'waiting' && status !== 'connected')) {
+      return;
+    }
+    const activeAudio = micEnabled && !isMicMuted ? localAudioStreamRef.current : null;
+    const activeVideo = faceEnabled ? localVideoStream : null;
+    transportRef.current.setLocalMediaStreams({
+      audioStream: activeAudio,
+      videoStream: activeVideo,
+    });
+    if (status === 'connected') {
+      transportRef.current.send({
+        type: 'media-state',
+        msgId: nextMessageId(clientIdRef.current),
+        senderId: clientIdRef.current,
+        faceEnabled: Boolean(faceEnabled && localVideoStream),
+        micEnabled: Boolean(micEnabled && !isMicMuted),
+        mirrored: localMirrored,
+      });
+    }
+  }, [faceEnabled, isMicMuted, localMirrored, localVideoStream, micEnabled, status]);
 
   const startRoomSession = useCallback(
     (code: string, sessionRole: RoomRole) => {
@@ -203,6 +262,7 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
             if (evt.status === 'waiting') {
               setStatusMessage('Waiting for 1 friend (max 2 people)...');
               setRemoteMicEnabled(false);
+              setRemoteHasVideoTrack(false);
               setRemoteCanvas({ strokes: [], cursor: null });
             } else if (evt.status === 'connected') {
               setStatusMessage(null);
@@ -216,12 +276,13 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
               setStatusMessage(evt.reason ?? 'Disconnected from room.');
             }
           },
-          onRemoteAudioStream: (stream) => {
+          onRemoteMediaStream: (stream) => {
             remoteStreamRef.current = stream;
-            if (remoteAudioElRef.current) {
-              remoteAudioElRef.current.srcObject = stream;
+            setRemoteHasVideoTrack(Boolean(stream && stream.getVideoTracks().length > 0));
+            if (remoteMediaElRef.current) {
+              remoteMediaElRef.current.srcObject = stream;
               if (stream) {
-                void remoteAudioElRef.current.play().catch(() => {});
+                void remoteMediaElRef.current.play().catch(() => {});
               }
             }
           },
@@ -240,16 +301,11 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
                   shareMode: shareModeRef.current,
                   promptWord: promptWordRef.current,
                   roundEndAtMs: roundEndAtMsRef.current,
+                  faceEnabled: Boolean(faceEnabledRef.current && localVideoStreamRef.current),
+                  micEnabled: Boolean(micEnabledRef.current && !isMicMutedRef.current),
+                  mirrored: localMirroredRef.current,
                 };
                 handle.send(welcomeMsg);
-                if (micEnabledRef.current && !isMicMutedRef.current) {
-                  handle.send({
-                    type: 'mic-state',
-                    msgId: nextMessageId(clientIdRef.current),
-                    senderId: clientIdRef.current,
-                    micEnabled: true,
-                  });
-                }
                 break;
               }
               case 'welcome': {
@@ -257,8 +313,19 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
                 setShareModeState(msg.shareMode);
                 setPromptWord(msg.promptWord);
                 setRoundEndAtMs(msg.roundEndAtMs);
+                setRemoteFaceEnabled(msg.faceEnabled);
+                setRemoteMicEnabled(msg.micEnabled);
+                setRemoteMirrored(msg.mirrored);
                 setRemoteCanvas((prev) => ({ ...prev, strokes: msg.strokes }));
-                // Guest also pushes any pre-existing strokes
+                // Guest shares own media-state & pre-existing strokes
+                handle.send({
+                  type: 'media-state',
+                  msgId: nextMessageId(clientIdRef.current),
+                  senderId: clientIdRef.current,
+                  faceEnabled: Boolean(faceEnabledRef.current && localVideoStreamRef.current),
+                  micEnabled: Boolean(micEnabledRef.current && !isMicMutedRef.current),
+                  mirrored: localMirroredRef.current,
+                });
                 const myStrokes = getLocalStrokes();
                 if (myStrokes.length > 0) {
                   handle.send({
@@ -290,6 +357,11 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
                 break;
               case 'mic-state':
                 setRemoteMicEnabled(msg.micEnabled);
+                break;
+              case 'media-state':
+                setRemoteFaceEnabled(msg.faceEnabled);
+                setRemoteMicEnabled(msg.micEnabled);
+                setRemoteMirrored(msg.mirrored);
                 break;
               case 'share-mode':
                 setShareModeState(msg.shareMode);
@@ -460,7 +532,10 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
           video: false,
         });
         localAudioStreamRef.current = stream;
-        transportRef.current?.setLocalAudioStream(stream);
+        transportRef.current?.setLocalMediaStreams({
+          audioStream: stream,
+          videoStream: faceEnabledRef.current ? localVideoStreamRef.current : null,
+        });
         setMicEnabled(true);
         setIsMicMuted(false);
         transportRef.current?.send({
@@ -488,6 +563,10 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
       senderId: clientIdRef.current,
       micEnabled: !nextMuted,
     });
+  }, []);
+
+  const toggleFaceShare = useCallback(() => {
+    setFaceEnabled((prev) => !prev);
   }, []);
 
   const toggleSpeakerMute = useCallback(() => {
@@ -595,6 +674,10 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
     unreadChatCount,
     clearUnreadChat: useCallback(() => setUnreadChatCount(0), []),
     reactions,
+    faceEnabled,
+    remoteFaceEnabled,
+    remoteMirrored,
+    remoteHasVideoTrack,
     micEnabled,
     isMicMuted,
     isSpeakerMuted,
@@ -602,7 +685,7 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
     micError,
     promptWord,
     timerRemainingSec,
-    attachRemoteAudioEl,
+    attachRemoteVideoEl,
     createRoom,
     joinRoom,
     leaveRoom,
@@ -611,6 +694,7 @@ export function useShareRoom({ getLocalStrokes, getCanvasAspect }: UseShareRoomO
     sendChatMessage,
     sendShowDrawing,
     sendReaction,
+    toggleFaceShare,
     toggleMic,
     toggleSpeakerMute,
     cyclePrompt,

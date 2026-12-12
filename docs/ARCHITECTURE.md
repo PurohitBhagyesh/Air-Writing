@@ -43,18 +43,19 @@ Desktop (`16:9`) and mobile portrait (`4:5`) previews crop different edges of th
 Thumb-tip (`4`) to index-tip (`8`) distance is computed in aspect-ratio-corrected coordinates and divided by palm scale (`max(dist(0, 9), dist(5, 17) * 1.15)`), making pinch sensitivity consistent at varying hand distances and webcam aspect ratios. Separate start (`0.34`) and release (`0.45`) thresholds prevent chatter, with faster EMA smoothing on finger opening (`releaseSmoothing: 0.84` vs `ratioSmoothing: 0.64`) to cut release-tail drag.
 
 ### 5. Share Canvas 2-Person Room Architecture (`src/collab/`, `src/hooks/useShareRoom.ts`)
-- **Dual-Path P2P Transport (`roomTransport.ts`)**: Runs PeerJS WebRTC (`DataConnection` + `MediaConnection` audio) for cross-device phone/desktop rooms alongside `BroadcastChannel` for instant same-browser multi-tab sync and deterministic E2E testing.
+- **Dual-Path P2P Transport (`roomTransport.ts`)**: Runs PeerJS WebRTC (`DataConnection` + `MediaConnection` audio & cloned video) for cross-device phone/desktop rooms alongside `BroadcastChannel` for instant same-browser multi-tab sync and deterministic E2E testing.
 - **Strict 2-Person Room Enforcement**: The host accepts only the first joining `senderId` and answers any 3rd connection attempt with `room-full` before closing the channel.
+- **Face Video + Independent Mirror Alignment**: When sharing a room, cloned camera tracks (`track.clone()`) stream via WebRTC P2P so hiding your face (`Face Off`) never interrupts local MediaPipe hand tracking, while `media-state` syncs `mirrored` so front/rear friend video aligns pixel-for-pixel behind friend strokes.
 - **Independent Undo in Co-Draw**: Incoming peer strokes are overlaid cleanly from `extraStrokesRef` without mutating the local user's `strokes[]` or `redoStack[]`.
-- **Voice & Chat Privacy**: Camera frames never leave the device (`getUserMedia` video stays strictly local); microphone audio is only requested when toggling **Mic On**, and **Show Drawing** sends a lightweight static canvas snapshot card into chat on demand.
+- **Solo Privacy**: In solo mode, camera frames stay 100% on-device; microphone audio and Share Canvas video streams are P2P-only inside active 2-person rooms.
 
-### 4. Performance & Battery Optimization (`src/hooks/useAirWritingController.ts`)
+### 6. Performance & Battery Optimization (`src/hooks/useAirWritingController.ts`)
 - **Duplicate-frame skip**: `startDetectionLoop` checks `video.currentTime !== lastVideoTimeRef.current` before running `detectForVideo`, avoiding redundant inference on 60Hz/120Hz displays receiving 30fps camera feeds.
 - **Offscreen committed cache**: Completed strokes are cached onto an offscreen canvas (`committedCacheRef`) and only re-rasterized when `strokes` change or the stage resizes. Active frames copy the cache via `drawImage` and render only the 1–2 live strokes.
 - **Discrete React updates**: Continuous `(x, y)` cursor updates stay in refs and draw directly to `.cursor-canvas`. React state (`trackingUiStatus`) updates only when discrete states (`Standby` / `Hovering` / `Drawing`) change.
 - **Adaptive DPR**: Canvas backing resolution caps at `1.5x` on coarse-pointer (mobile/touch) devices and `2x` on desktop.
 
-### 5. Privacy & Camera Lifecycle
+### 7. Privacy & Camera Lifecycle
 - `getUserMedia` is never called until the user selects **Start Camera**.
 - `MediaStreamTrack`s are stopped and `video.srcObject` is cleared on **Stop Camera**, component unmount, `pagehide`, `beforeunload`, and unexpected hardware `ended` events.
 - Active strokes are committed cleanly when tracking drops or `document.hidden` becomes `true` (`visibilitychange`).

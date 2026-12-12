@@ -1,28 +1,8 @@
-import { PenTool } from 'lucide-react';
 import { PreviewStage } from './components/PreviewStage';
 import { Toolbar } from './components/Toolbar';
 import { useAirWritingController } from './hooks/useAirWritingController';
 import type { HandChannelMode } from './tracking/types';
 import './App.css';
-
-function getBrushStatusText(
-  cameraStatus: string,
-  handDetected: boolean,
-  isPinching: boolean,
-  handsDetectedCount: number
-): { label: string; state: 'idle' | 'searching' | 'hovering' | 'drawing' } {
-  if (cameraStatus !== 'active') {
-    return { label: 'Camera off', state: 'idle' };
-  }
-  if (!handDetected) {
-    return { label: 'No hand detected', state: 'searching' };
-  }
-  const handSuffix = handsDetectedCount === 2 ? ' · 2 hands' : '';
-  if (isPinching) {
-    return { label: `Drawing${handSuffix}`, state: 'drawing' };
-  }
-  return { label: `Hovering${handSuffix}`, state: 'hovering' };
-}
 
 function getHandChannelBadge(
   cameraStatus: string,
@@ -82,13 +62,6 @@ export function App() {
     initialSize: 10,
   });
 
-  const brushStatus = getBrushStatusText(
-    cameraStatus,
-    trackingUiStatus.handDetected,
-    trackingUiStatus.isPinching,
-    trackingUiStatus.handsDetectedCount
-  );
-
   const hand1Badge = getHandChannelBadge(cameraStatus, trackingUiStatus.hand1Mode);
   const hand2Badge = getHandChannelBadge(cameraStatus, trackingUiStatus.hand2Mode);
 
@@ -98,27 +71,12 @@ export function App() {
         Skip to studio controls
       </a>
       <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <PenTool size={16} strokeWidth={1.5} />
+        <h1 className="app-title">Air Writing</h1>
+        {exportNotice && (
+          <span className="export-toast" role="status" aria-live="polite">
+            {exportNotice}
           </span>
-          <div className="brand-copy">
-            <h1 className="app-title">Air Writing</h1>
-            <span className="brand-subtitle">Dual-hand camera studio</span>
-          </div>
-        </div>
-
-        <div className="header-meta">
-          <span className={`status-tag status-tag-${brushStatus.state}`} role="status" aria-live="polite">
-            <span className="status-tag-dot" aria-hidden="true" />
-            {brushStatus.label}
-          </span>
-          {exportNotice && (
-            <span className="export-toast" role="status" aria-live="polite">
-              {exportNotice}
-            </span>
-          )}
-        </div>
+        )}
       </header>
 
       <main id="studio-workspace" className="workspace" tabIndex={-1}>
@@ -198,10 +156,10 @@ export function App() {
                     aria-hidden="true"
                   />
                   <div>
-                    <strong>{mode === 'shape' ? 'Shape snap' : 'Drawing'}</strong>
+                    <strong>{mode === 'shape' ? 'Perfect shapes' : 'Drawing'}</strong>
                     <span>
                       {mode === 'shape'
-                        ? 'Draw a rough circle, square, triangle, or line and release to snap'
+                        ? 'Trace a line, arrow, circle, square, triangle, diamond, pentagon, hexagon, or star'
                         : 'Pinch thumb and index with one or both hands'}
                     </span>
                   </div>

@@ -129,35 +129,36 @@ export function endStroke(
     return state;
   }
 
-  let finalizedStroke = currentStroke;
-  if (currentStroke.points.length >= 2) {
-    if (options?.mode === 'shape') {
+  let finalizedStroke: Stroke | null = currentStroke;
+  if (options?.mode === 'shape') {
+    if (currentStroke.points.length < 2) {
+      finalizedStroke = null;
+    } else {
       const recognized = recognizeGeometricShape(
         currentStroke.points,
-        options.aspectRatio ?? 16 / 9
+        options.aspectRatio ?? 16 / 9,
+        true
       );
-      if (recognized.shapeKind) {
+      if (recognized.shapeKind && recognized.points.length >= 2) {
         finalizedStroke = {
           ...currentStroke,
           points: recognized.points,
           shapeKind: recognized.shapeKind,
         };
       } else {
-        finalizedStroke = {
-          ...currentStroke,
-          points: refineFreehandPoints(currentStroke.points),
-        };
+        // In Shape mode, discard tiny accidental taps rather than leaving freehand marks.
+        finalizedStroke = null;
       }
-    } else {
-      finalizedStroke = {
-        ...currentStroke,
-        points: refineFreehandPoints(currentStroke.points),
-      };
     }
+  } else if (currentStroke.points.length >= 2) {
+    finalizedStroke = {
+      ...currentStroke,
+      points: refineFreehandPoints(currentStroke.points),
+    };
   }
 
   const committed =
-    finalizedStroke.points.length > 0
+    finalizedStroke && finalizedStroke.points.length > 0
       ? [...state.strokes, finalizedStroke]
       : state.strokes;
 
@@ -252,6 +253,17 @@ export function drawSingleStroke(
     return;
   }
 
+  if (stroke.shapeKind === 'arrow' && points.length >= 5) {
+    ctx.beginPath();
+    ctx.moveTo(points[0].x * width, points[0].y * height);
+    ctx.lineTo(points[1].x * width, points[1].y * height);
+    ctx.moveTo(points[2].x * width, points[2].y * height);
+    ctx.lineTo(points[3].x * width, points[3].y * height);
+    ctx.lineTo(points[4].x * width, points[4].y * height);
+    ctx.stroke();
+    return;
+  }
+
   ctx.beginPath();
   const p0 = points[0];
   ctx.moveTo(p0.x * width, p0.y * height);
@@ -266,7 +278,11 @@ export function drawSingleStroke(
   const isSharpPolygon =
     stroke.shapeKind === 'triangle' ||
     stroke.shapeKind === 'rectangle' ||
-    stroke.shapeKind === 'square';
+    stroke.shapeKind === 'square' ||
+    stroke.shapeKind === 'diamond' ||
+    stroke.shapeKind === 'pentagon' ||
+    stroke.shapeKind === 'hexagon' ||
+    stroke.shapeKind === 'star';
 
   if (isSharpPolygon) {
     for (let i = 1; i < points.length - 1; i += 1) {
@@ -514,6 +530,52 @@ function drawSingleHandCursor(
   ctx.restore();
 }
 
+export interface ShapePreviewState {
+  mode: DrawingMode;
+  activeStrokes: Record<HandChannelId, Stroke | null>;
+}
+
+function drawShapeModeTrace(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+  width: number,
+  height: number
+): void {
+  if (stroke.points.length < 2) return;
+
+  // 1. Subtle dashed guide of the raw hand trace
+  ctx.save();
+  ctx.beginPath();
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.moveTo(stroke.points[0].x * width, stroke.points[0].y * height);
+  for (let i = 1; i < stroke.points.length; i += 1) {
+    ctx.lineTo(stroke.points[i].x * width, stroke.points[i].y * height);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Live ghost preview of the converted perfect shape
+  const aspectRatio = width > 0 && height > 0 ? width / height : 16 / 9;
+  const recognized = recognizeGeometricShape(stroke.points, aspectRatio, true);
+  if (recognized.shapeKind && recognized.points.length >= 2) {
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    drawSingleStroke(
+      ctx,
+      {
+        ...stroke,
+        points: recognized.points,
+        shapeKind: recognized.shapeKind,
+      },
+      width,
+      height
+    );
+    ctx.restore();
+  }
+}
+
 export function renderBrushCursorToCanvas(
   ctx: CanvasRenderingContext2D,
   tracking: TrackingSnapshot,
@@ -521,12 +583,22 @@ export function renderBrushCursorToCanvas(
   width: number,
   height: number,
   startThreshold = 0.34,
-  studio?: Pick<StudioSettings, 'showGrid' | 'showSkeleton'>
+  studio?: Pick<StudioSettings, 'showGrid' | 'showSkeleton'>,
+  shapePreview?: ShapePreviewState
 ): void {
   ctx.clearRect(0, 0, width, height);
 
   if (studio?.showGrid) {
     drawStudioGrid(ctx, width, height);
+  }
+
+  if (shapePreview?.mode === 'shape') {
+    if (shapePreview.activeStrokes.hand1) {
+      drawShapeModeTrace(ctx, shapePreview.activeStrokes.hand1, width, height);
+    }
+    if (shapePreview.activeStrokes.hand2) {
+      drawShapeModeTrace(ctx, shapePreview.activeStrokes.hand2, width, height);
+    }
   }
 
   if (!tracking.handDetected) {

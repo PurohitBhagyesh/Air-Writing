@@ -47,6 +47,39 @@ function rdpSimplify(points: readonly Point[], epsilon: number): Point[] {
   return [{ ...first }, { ...last }];
 }
 
+function averagePolygonEdgeDistance(iso: readonly Point[], corners: readonly Point[]): number {
+  if (iso.length === 0 || corners.length < 3) return Infinity;
+  let total = 0;
+  for (const p of iso) {
+    let minEdge = Infinity;
+    for (let i = 0; i < corners.length; i += 1) {
+      const a = corners[i];
+      const b = corners[(i + 1) % corners.length];
+      const d = pointToSegmentDistance(p, a, b);
+      if (d < minEdge) minEdge = d;
+    }
+    total += minEdge;
+  }
+  return total / iso.length;
+}
+
+function averageEllipseDistance(
+  iso: readonly Point[],
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number
+): number {
+  if (iso.length === 0 || rx <= 1e-6 || ry <= 1e-6) return Infinity;
+  let total = 0;
+  const avgR = (rx + ry) / 2;
+  for (const p of iso) {
+    const normR = Math.hypot((p.x - cx) / rx, (p.y - cy) / ry);
+    total += Math.abs(normR - 1) * avgR;
+  }
+  return total / iso.length;
+}
+
 function angleAtVertex(prev: Point, curr: Point, next: Point): number {
   const v1x = prev.x - curr.x;
   const v1y = prev.y - curr.y;
@@ -60,12 +93,11 @@ function angleAtVertex(prev: Point, curr: Point, next: Point): number {
 }
 
 function simplifyClosedPolygon(points: readonly Point[], diag: number): Point[] {
-  const simplified = rdpSimplify(points, diag * 0.075);
-  // Drop closing duplicate if near start
+  const simplified = rdpSimplify(points, diag * 0.065);
   const deduped: Point[] = [];
   for (const pt of simplified) {
     const prev = deduped[deduped.length - 1];
-    if (!prev || dist(prev, pt) > diag * 0.09) {
+    if (!prev || dist(prev, pt) > diag * 0.08) {
       deduped.push(pt);
     }
   }
@@ -73,7 +105,6 @@ function simplifyClosedPolygon(points: readonly Point[], diag: number): Point[] 
     deduped.pop();
   }
 
-  // Filter nearly collinear vertices around the closed loop
   let corners = deduped;
   let changed = true;
   while (changed && corners.length > 3) {
@@ -84,7 +115,7 @@ function simplifyClosedPolygon(points: readonly Point[], diag: number): Point[] 
       const curr = corners[i];
       const next = corners[(i + 1) % corners.length];
       const angleDeg = (angleAtVertex(prev, curr, next) * 180) / Math.PI;
-      if (angleDeg > 152) {
+      if (angleDeg > 154) {
         changed = true;
         continue;
       }
@@ -118,11 +149,116 @@ function sampleEllipse(
   return out;
 }
 
-function buildFittedRectangle(corners: readonly Point[]): {
+function sampleRegularPolygon(cx: number, cy: number, rx: number, ry: number, sides: number): Point[] {
+  const out: Point[] = [];
+  const startAngle = -Math.PI / 2;
+  for (let i = 0; i <= sides; i += 1) {
+    const angle = startAngle + ((i % sides) / sides) * Math.PI * 2;
+    out.push({
+      x: cx + Math.cos(angle) * rx,
+      y: cy + Math.sin(angle) * ry,
+    });
+  }
+  return out;
+}
+
+function sampleStar(cx: number, cy: number, outerRadius: number): Point[] {
+  const out: Point[] = [];
+  const innerRadius = outerRadius * 0.42;
+  const totalVertices = 10;
+  const startAngle = -Math.PI / 2;
+  for (let i = 0; i <= totalVertices; i += 1) {
+    const idx = i % totalVertices;
+    const r = idx % 2 === 0 ? outerRadius : innerRadius;
+    const angle = startAngle + (idx / totalVertices) * Math.PI * 2;
+    out.push({
+      x: cx + Math.cos(angle) * r,
+      y: cy + Math.sin(angle) * r,
+    });
+  }
+  return out;
+}
+
+function tryBuildArrow(iso: readonly Point[]): Point[] | null {
+  if (iso.length < 5) return null;
+  const start = iso[0];
+  // Find the point farthest from start; if it's in the final 45% of the stroke and the end hooks back cleanly, treat as an arrow.
+  let tipIdx = 0;
+  let maxDistFromStart = 0;
+  for (let i = 1; i < iso.length; i += 1) {
+    const d = dist(start, iso[i]);
+    if (d > maxDistFromStart) {
+      maxDistFromStart = d;
+      tipIdx = i;
+    }
+  }
+
+  if (tipIdx < 2 || tipIdx >= iso.length - 1) return null;
+  if (tipIdx / (iso.length - 1) < 0.45) return null;
+
+  const tip = iso[tipIdx];
+  const shaftLen = dist(start, tip);
+  if (shaftLen < 0.06) return null;
+
+  // Verify the shaft (start -> tip) is fairly straight
+  let maxShaftDev = 0;
+  for (let i = 0; i <= tipIdx; i += 1) {
+    const d = pointToSegmentDistance(iso[i], start, tip);
+    if (d > maxShaftDev) maxShaftDev = d;
+  }
+  if (maxShaftDev / shaftLen > 0.14) return null;
+
+  const end = iso[iso.length - 1];
+  const hookLen = dist(tip, end);
+  if (hookLen < shaftLen * 0.1 || hookLen > shaftLen * 0.55) return null;
+
+  const turnAngleDeg = (angleAtVertex(start, tip, end) * 180) / Math.PI;
+  if (turnAngleDeg > 85) return null;
+
+  const dirAngle = Math.atan2(tip.y - start.y, tip.x - start.x);
+  const headLen = Math.min(shaftLen * 0.28, Math.max(shaftLen * 0.18, hookLen * 0.85));
+  const wingSpread = Math.PI / 6; // 30 degrees
+
+  const leftWing = {
+    x: tip.x - Math.cos(dirAngle - wingSpread) * headLen,
+    y: tip.y - Math.sin(dirAngle - wingSpread) * headLen,
+  };
+  const rightWing = {
+    x: tip.x - Math.cos(dirAngle + wingSpread) * headLen,
+    y: tip.y - Math.sin(dirAngle + wingSpread) * headLen,
+  };
+
+  return [start, tip, leftWing, tip, rightWing];
+}
+
+function isStarLike(iso: readonly Point[], corners: readonly Point[], cx: number, cy: number): boolean {
+  if (corners.length < 8 || corners.length > 14) {
+    return false;
+  }
+  const radii = corners.map((c) => Math.hypot(c.x - cx, c.y - cy));
+  const minR = Math.min(...radii);
+  const maxR = Math.max(...radii);
+  if (maxR < 1e-6 || minR / maxR > 0.68) {
+    return false;
+  }
+
+  let alternations = 0;
+  const mid = (minR + maxR) / 2;
+  for (let i = 0; i < radii.length; i += 1) {
+    const currHigh = radii[i] >= mid;
+    const nextHigh = radii[(i + 1) % radii.length] >= mid;
+    if (currHigh !== nextHigh) {
+      alternations += 1;
+    }
+  }
+  void iso;
+  return alternations >= 6;
+}
+
+function buildFittedQuad(corners: readonly Point[], cx: number, cy: number, w: number, h: number): {
   points: Point[];
-  isSquare: boolean;
+  kind: 'square' | 'rectangle' | 'diamond';
 } {
-  // Determine dominant orientation from longest edge; snap near-horizontal/vertical to axis-aligned.
   let bestAngle = 0;
   let longest = 0;
   for (let i = 0; i < corners.length; i += 1) {
@@ -135,10 +271,25 @@ function buildFittedRectangle(corners: readonly Point[]): {
     }
   }
 
-  // Normalize angle to [-45deg, +45deg]
   let normalizedAngle = ((bestAngle * 180) / Math.PI) % 90;
   if (normalizedAngle > 45) normalizedAngle -= 90;
   if (normalizedAngle < -45) normalizedAngle += 90;
+
+  // Diagonal ~45 deg orientation -> symmetric Diamond
+  if (Math.abs(normalizedAngle) >= 28) {
+    const rx = w / 2;
+    const ry = h / 2;
+    return {
+      kind: 'diamond',
+      points: [
+        { x: cx, y: cy - ry },
+        { x: cx + rx, y: cy },
+        { x: cx, y: cy + ry },
+        { x: cx - rx, y: cy },
+        { x: cx, y: cy - ry },
+      ],
+    };
+  }
 
   const tiltRad = Math.abs(normalizedAngle) <= 12 ? 0 : (normalizedAngle * Math.PI) / 180;
   const cos = Math.cos(-tiltRad);
@@ -158,21 +309,21 @@ function buildFittedRectangle(corners: readonly Point[]): {
     if (v > maxV) maxV = v;
   }
 
-  let w = maxU - minU;
-  let h = maxV - minV;
+  let rectW = maxU - minU;
+  let rectH = maxV - minV;
   const cu = (minU + maxU) / 2;
   const cv = (minV + maxV) / 2;
 
-  const ratio = Math.min(w, h) / Math.max(1e-6, Math.max(w, h));
+  const ratio = Math.min(rectW, rectH) / Math.max(1e-6, Math.max(rectW, rectH));
   const isSquare = ratio >= 0.8;
   if (isSquare) {
-    const side = (w + h) / 2;
-    w = side;
-    h = side;
+    const side = (rectW + rectH) / 2;
+    rectW = side;
+    rectH = side;
   }
 
-  const hw = w / 2;
-  const hh = h / 2;
+  const hw = rectW / 2;
+  const hh = rectH / 2;
   const rectUv: Point[] = [
     { x: cu - hw, y: cv - hh },
     { x: cu + hw, y: cv - hh },
@@ -183,26 +334,30 @@ function buildFittedRectangle(corners: readonly Point[]): {
 
   const invCos = Math.cos(tiltRad);
   const invSin = Math.sin(tiltRad);
-  const worldRect = rectUv.map((p) => ({
-    x: p.x * invCos - p.y * invSin,
-    y: p.x * invSin + p.y * invCos,
-  }));
-
-  return { points: worldRect, isSquare };
+  return {
+    kind: isSquare ? 'square' : 'rectangle',
+    points: rectUv.map((p) => ({
+      x: p.x * invCos - p.y * invSin,
+      y: p.x * invSin + p.y * invCos,
+    })),
+  };
 }
 
 /**
- * Analyzes a completed freehand stroke in aspect-ratio-corrected space and snaps
- * recognizable geometric primitives (line, circle, ellipse, triangle, rectangle, square)
- * into clean vector geometry. Falls back to original points when ambiguous.
+ * Analyzes a completed stroke in aspect-ratio-corrected space and snaps it into
+ * a clean geometric shape (line, arrow, circle, ellipse, triangle, square,
+ * rectangle, diamond, pentagon, hexagon, or star).
+ * When `forceConvert` is true (Shape mode), any non-trivial gesture converts to
+ * the closest perfect shape so rough freehand scribbles are never kept.
  */
 export function recognizeGeometricShape(
   rawPoints: readonly Point[],
-  aspectRatio = 16 / 9
+  aspectRatio = 16 / 9,
+  forceConvert = true
 ): RecognizedShapeResult {
   const safeAspect = Number.isFinite(aspectRatio) && aspectRatio > 0.1 ? aspectRatio : 1;
   if (rawPoints.length < 2) {
-    return { shapeKind: null, points: rawPoints.map((p) => ({ ...p })) };
+    return { shapeKind: null, points: [] };
   }
 
   const iso = rawPoints.map((p) => ({ x: p.x * safeAspect, y: p.y }));
@@ -230,15 +385,24 @@ export function recognizeGeometricShape(
   const h = maxY - minY;
   const diag = Math.hypot(w, h);
 
-  if (diag < 0.035 || pathLen < 0.035) {
-    return { shapeKind: null, points: rawPoints.map((p) => ({ ...p })) };
+  if (diag < 0.035 && pathLen < 0.035) {
+    return { shapeKind: null, points: [] };
   }
 
   const start = iso[0];
   const end = iso[iso.length - 1];
   const endGap = dist(start, end);
 
-  // 1. Straight line check
+  // 1. Arrow check (open stroke with straight shaft and return arrowhead hook)
+  const arrowIso = tryBuildArrow(iso);
+  if (arrowIso) {
+    return {
+      shapeKind: 'arrow',
+      points: toNormalized(arrowIso),
+    };
+  }
+
+  // 2. Straight line check
   let maxLineDev = 0;
   for (const p of iso) {
     const d = pointToSegmentDistance(p, start, end);
@@ -246,17 +410,16 @@ export function recognizeGeometricShape(
   }
 
   const linearity = pathLen > 0 ? endGap / pathLen : 0;
-  if (endGap >= 0.05 && linearity >= 0.88 && maxLineDev / endGap <= 0.085) {
+  if (endGap >= 0.045 && linearity >= 0.85 && maxLineDev / endGap <= 0.1) {
     return {
       shapeKind: 'line',
       points: [{ ...rawPoints[0] }, { ...rawPoints[rawPoints.length - 1] }],
     };
   }
 
-  // 2. Closed shape check
-  const isClosed = endGap <= Math.max(0.08, diag * 0.42) && pathLen >= diag * 1.45;
+  const isClosed = endGap <= Math.max(0.08, diag * 0.48) && pathLen >= diag * 1.4;
   if (!isClosed) {
-    if (endGap >= 0.06 && linearity >= 0.82 && maxLineDev / endGap <= 0.11) {
+    if (forceConvert) {
       return {
         shapeKind: 'line',
         points: [{ ...rawPoints[0] }, { ...rawPoints[rawPoints.length - 1] }],
@@ -266,13 +429,71 @@ export function recognizeGeometricShape(
   }
 
   const corners = simplifyClosedPolygon(iso, diag);
-
-  // 3. Circle / Ellipse check (high radial regularity + >= 5 corners after simplification)
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
   const rx = w / 2;
   const ry = h / 2;
+  const boxRatio = Math.min(w, h) / Math.max(1e-6, Math.max(w, h));
 
+  // 3. Star check (alternating peaks and valleys)
+  if (isStarLike(iso, corners, cx, cy)) {
+    return {
+      shapeKind: 'star',
+      points: toNormalized(sampleStar(cx, cy, (rx + ry) / 2)),
+    };
+  }
+
+  // 4. Triangle check
+  if (corners.length === 3) {
+    return {
+      shapeKind: 'triangle',
+      points: toNormalized([corners[0], corners[1], corners[2], corners[0]]),
+    };
+  }
+
+  // 5. Quad check (Diamond / Square / Rectangle)
+  if (corners.length === 4) {
+    const anglesValid = corners.every((c, idx) => {
+      const prev = corners[(idx - 1 + 4) % 4];
+      const next = corners[(idx + 1) % 4];
+      const deg = (angleAtVertex(prev, c, next) * 180) / Math.PI;
+      return deg >= 45 && deg <= 135;
+    });
+
+    if (anglesValid || forceConvert) {
+      const fitted = buildFittedQuad(corners, cx, cy, w, h);
+      return {
+        shapeKind: fitted.kind,
+        points: toNormalized(fitted.points),
+      };
+    }
+  }
+
+  const ellipseFitErr = averageEllipseDistance(iso, cx, cy, rx, ry);
+
+  // 6. Pentagon check (5 distinct corners whose edges fit tighter than a circle/ellipse)
+  if (corners.length === 5) {
+    const polyFitErr = averagePolygonEdgeDistance(iso, corners);
+    if (polyFitErr <= ellipseFitErr * 1.1) {
+      return {
+        shapeKind: 'pentagon',
+        points: toNormalized(sampleRegularPolygon(cx, cy, rx, ry, 5)),
+      };
+    }
+  }
+
+  // 7. Hexagon check (6 distinct corners whose edges fit tighter than a circle/ellipse)
+  if (corners.length === 6) {
+    const polyFitErr = averagePolygonEdgeDistance(iso, corners);
+    if (polyFitErr <= ellipseFitErr * 1.1) {
+      return {
+        shapeKind: 'hexagon',
+        points: toNormalized(sampleRegularPolygon(cx, cy, rx, ry, 6)),
+      };
+    }
+  }
+
+  // 8. Circle / Ellipse check
   if (rx > 0.02 && ry > 0.02) {
     const normRadii = iso.map((p) => Math.hypot((p.x - cx) / rx, (p.y - cy) / ry));
     const meanNormR = normRadii.reduce((acc, v) => acc + v, 0) / normRadii.length;
@@ -281,7 +502,6 @@ export function recognizeGeometricShape(
     const cvNorm = Math.sqrt(variance) / Math.max(1e-6, meanNormR);
 
     if (cvNorm <= 0.17 && corners.length >= 5) {
-      const boxRatio = Math.min(w, h) / Math.max(w, h);
       if (boxRatio >= 0.78) {
         const radius = (rx + ry) / 2;
         return {
@@ -296,31 +516,19 @@ export function recognizeGeometricShape(
     }
   }
 
-  // 4. Triangle check
-  if (corners.length === 3) {
-    const closedTriangle = [corners[0], corners[1], corners[2], corners[0]];
-    return {
-      shapeKind: 'triangle',
-      points: toNormalized(closedTriangle),
-    };
-  }
-
-  // 5. Rectangle / Square check
-  if (corners.length === 4) {
-    const anglesValid = corners.every((c, idx) => {
-      const prev = corners[(idx - 1 + 4) % 4];
-      const next = corners[(idx + 1) % 4];
-      const deg = (angleAtVertex(prev, c, next) * 180) / Math.PI;
-      return deg >= 52 && deg <= 128;
-    });
-
-    if (anglesValid) {
-      const fitted = buildFittedRectangle(corners);
+  // Strict Shape mode fallback: always convert closed ambiguous paths into Circle or Ellipse.
+  if (forceConvert) {
+    if (boxRatio >= 0.78) {
+      const radius = (rx + ry) / 2;
       return {
-        shapeKind: fitted.isSquare ? 'square' : 'rectangle',
-        points: toNormalized(fitted.points),
+        shapeKind: 'circle',
+        points: toNormalized(sampleEllipse(cx, cy, radius, radius)),
       };
     }
+    return {
+      shapeKind: 'ellipse',
+      points: toNormalized(sampleEllipse(cx, cy, rx, ry)),
+    };
   }
 
   return { shapeKind: null, points: rawPoints.map((p) => ({ ...p })) };
@@ -335,7 +543,6 @@ export function refineFreehandPoints(points: readonly Point[]): Point[] {
     return points.map((p) => ({ ...p }));
   }
 
-  // Trim tiny pinch-release tail hooks (< 1.4% canvas diagonal) that reverse direction sharply
   let working = points.map((p) => ({ ...p }));
   if (working.length >= 5) {
     const a = working[working.length - 3];
@@ -354,7 +561,6 @@ export function refineFreehandPoints(points: readonly Point[]): Point[] {
     const curr = working[i];
     const next = working[i + 1];
     const angleDeg = (angleAtVertex(prev, curr, next) * 180) / Math.PI;
-    // Preserve sharp handwriting corners (e.g. L, H, E)
     if (angleDeg < 110) {
       out.push({ ...curr });
     } else {

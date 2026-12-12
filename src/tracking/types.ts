@@ -42,11 +42,16 @@ export type DrawingMode = 'draw' | 'shape';
 
 export type ShapeKind =
   | 'line'
+  | 'arrow'
   | 'circle'
   | 'ellipse'
   | 'triangle'
   | 'rectangle'
-  | 'square';
+  | 'square'
+  | 'diamond'
+  | 'pentagon'
+  | 'hexagon'
+  | 'star';
 
 export interface Stroke {
   id: string;

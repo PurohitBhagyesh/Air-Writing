@@ -94,6 +94,88 @@ describe('shapeRecognizer', () => {
     expect(state.strokes[0].shapeKind).toBe('line');
     expect(state.strokes[0].points).toHaveLength(2);
   });
+
+  it('recognizes Arrow, Diamond, Pentagon, Hexagon, and Star shapes', () => {
+    // 1. Arrow: straight shaft + return hook
+    const arrowPts = [
+      { x: 0.2, y: 0.5 },
+      { x: 0.35, y: 0.5 },
+      { x: 0.5, y: 0.5 },
+      { x: 0.65, y: 0.5 },
+      { x: 0.57, y: 0.43 },
+    ];
+    const arrowRes = recognizeGeometricShape(arrowPts, 1);
+    expect(arrowRes.shapeKind).toBe('arrow');
+    expect(arrowRes.points).toHaveLength(5);
+
+    // 2. Diamond: 4 diagonal vertices
+    const diamondCorners = [
+      { x: 0.5, y: 0.2 },
+      { x: 0.7, y: 0.5 },
+      { x: 0.5, y: 0.8 },
+      { x: 0.3, y: 0.5 },
+      { x: 0.5, y: 0.2 },
+    ];
+    const diamondPts: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < 4; i += 1) {
+      const a = diamondCorners[i];
+      const b = diamondCorners[i + 1];
+      for (let s = 0; s < 5; s += 1) {
+        diamondPts.push({ x: a.x + ((b.x - a.x) * s) / 5, y: a.y + ((b.y - a.y) * s) / 5 });
+      }
+    }
+    diamondPts.push(diamondCorners[0]);
+    expect(recognizeGeometricShape(diamondPts, 1).shapeKind).toBe('diamond');
+
+    // 3. Pentagon (5 corners) & Hexagon (6 corners)
+    const makePoly = (sides: number) => {
+      const verts = Array.from({ length: sides + 1 }, (_, i) => {
+        const ang = -Math.PI / 2 + ((i % sides) / sides) * Math.PI * 2;
+        return { x: 0.5 + Math.cos(ang) * 0.25, y: 0.5 + Math.sin(ang) * 0.25 };
+      });
+      const out: Array<{ x: number; y: number }> = [];
+      for (let i = 0; i < sides; i += 1) {
+        for (let s = 0; s < 4; s += 1) {
+          out.push({
+            x: verts[i].x + ((verts[i + 1].x - verts[i].x) * s) / 4,
+            y: verts[i].y + ((verts[i + 1].y - verts[i].y) * s) / 4,
+          });
+        }
+      }
+      out.push(verts[0]);
+      return out;
+    };
+    expect(recognizeGeometricShape(makePoly(5), 1).shapeKind).toBe('pentagon');
+    expect(recognizeGeometricShape(makePoly(6), 1).shapeKind).toBe('hexagon');
+
+    // 4. Star (10 alternating outer/inner peaks)
+    const starPts = Array.from({ length: 11 }, (_, i) => {
+      const idx = i % 10;
+      const r = idx % 2 === 0 ? 0.28 : 0.11;
+      const ang = -Math.PI / 2 + (idx / 10) * Math.PI * 2;
+      return { x: 0.5 + Math.cos(ang) * r, y: 0.5 + Math.sin(ang) * r };
+    });
+    expect(recognizeGeometricShape(starPts, 1).shapeKind).toBe('star');
+  });
+
+  it('always converts ambiguous gestures or discards tiny taps in strict Shape mode', () => {
+    // Tiny single-tap jitter -> discarded (null, 0 points)
+    let state = createInitialStrokeState();
+    state = beginStroke(state, { x: 0.5, y: 0.5 }, { color: '#22d3ee', size: 10 });
+    state = endStroke(state, 'hand1', { mode: 'shape', aspectRatio: 1 });
+    expect(state.strokes).toHaveLength(0);
+
+    // Messy open wiggle -> converts cleanly to a straight line
+    const wiggle = [
+      { x: 0.2, y: 0.3 },
+      { x: 0.3, y: 0.38 },
+      { x: 0.45, y: 0.26 },
+      { x: 0.65, y: 0.42 },
+    ];
+    const converted = recognizeGeometricShape(wiggle, 1, true);
+    expect(converted.shapeKind).toBe('line');
+    expect(converted.points).toHaveLength(2);
+  });
 });
 
 describe('refineFreehandPoints', () => {

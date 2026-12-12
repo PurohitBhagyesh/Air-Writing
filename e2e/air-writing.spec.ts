@@ -813,6 +813,19 @@ test.describe('Air Writing End-to-End Demo', () => {
       await page.waitForTimeout(16);
     }
 
+    // While pinching in Shape mode, freehand ink is NOT committed to the artwork canvas yet
+    const artworkInkMidTrace = await page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('.artwork-canvas');
+      if (!canvas) return true;
+      const ctx = canvas.getContext('2d')!;
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 0) return true;
+      }
+      return false;
+    });
+    expect(artworkInkMidTrace).toBe(false);
+
     for (let i = 0; i < 4; i += 1) {
       const last = circlePts[circlePts.length - 1];
       const release = makeHandFrame(last.x, last.y, false);

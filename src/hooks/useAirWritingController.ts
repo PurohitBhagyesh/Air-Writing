@@ -310,16 +310,24 @@ export function useAirWritingController({
       if (typeof ctx.drawImage === 'function' && strokes.length > 0) {
         ctx.drawImage(cache.canvas, 0, 0, width, height);
       }
-      if (activeStrokes.hand1) {
-        drawSingleStroke(ctx, activeStrokes.hand1, width, height);
-      }
-      if (activeStrokes.hand2) {
-        drawSingleStroke(ctx, activeStrokes.hand2, width, height);
+      if (modeRef.current === 'draw') {
+        if (activeStrokes.hand1) {
+          drawSingleStroke(ctx, activeStrokes.hand1, width, height);
+        }
+        if (activeStrokes.hand2) {
+          drawSingleStroke(ctx, activeStrokes.hand2, width, height);
+        }
       }
       return;
     }
 
-    renderStrokesToCanvas(ctx, strokes, activeStrokes, width, height);
+    renderStrokesToCanvas(
+      ctx,
+      strokes,
+      modeRef.current === 'draw' ? activeStrokes : null,
+      width,
+      height
+    );
   }, []);
 
   const redrawCursor = useCallback((snapshot: TrackingSnapshot) => {
@@ -336,7 +344,11 @@ export function useAirWritingController({
       width,
       height,
       pinchDetectorsRef.current.hand1.startThreshold,
-      studioRef.current
+      studioRef.current,
+      {
+        mode: modeRef.current,
+        activeStrokes: strokeStateRef.current.activeStrokes,
+      }
     );
   }, []);
 
@@ -844,6 +856,9 @@ export function useAirWritingController({
   }, [redrawArtwork, syncStrokeCounts]);
 
   const getCommittedStrokesForExport = useCallback(() => {
+    if (modeRef.current === 'shape') {
+      return strokeStateRef.current.strokes;
+    }
     const extraActive = [
       strokeStateRef.current.activeStrokes.hand1,
       strokeStateRef.current.activeStrokes.hand2,

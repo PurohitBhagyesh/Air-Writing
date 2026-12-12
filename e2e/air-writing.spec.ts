@@ -630,4 +630,116 @@ test.describe('Air Writing End-to-End Demo', () => {
     await expect(page.getByRole('alert')).toContainText('Camera disconnected');
     await expect(page.getByTestId('stroke-count')).toHaveText('1');
   });
+
+  test('renders mobile portrait layout cleanly without overflow and flips front/rear camera', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      acceptDownloads: true,
+    });
+    const page = await context.newPage();
+
+    await page.addInitScript(() => {
+      const win = window as unknown as {
+        __facingModes: Array<string | undefined>;
+      };
+      win.__facingModes = [];
+
+      const fakeGetUserMedia = async (constraints?: MediaStreamConstraints) => {
+        const videoConstraint = constraints?.video as MediaTrackConstraints | undefined;
+        win.__facingModes.push(
+          typeof videoConstraint?.facingMode === 'string'
+            ? videoConstraint.facingMode
+            : undefined
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = 720;
+        canvas.height = 960;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#072b2c';
+        ctx.fillRect(0, 0, 720, 960);
+        return canvas.captureStream(30);
+      };
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia: fakeGetUserMedia },
+      });
+    });
+
+    await page.goto('/');
+
+    // Verify no horizontal overflow and portrait stage height > width on mobile
+    const layoutMetrics = await page.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>('.preview-stage');
+      const startBtn = document.querySelector<HTMLElement>('.toolbar .btn-primary');
+      const rect = stage?.getBoundingClientRect();
+      const btnRect = startBtn?.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        stageWidth: rect?.width ?? 0,
+        stageHeight: rect?.height ?? 0,
+        buttonHeight: btnRect?.height ?? 0,
+      };
+    });
+
+    expect(layoutMetrics.scrollWidth).toBeLessThanOrEqual(layoutMetrics.innerWidth);
+    expect(layoutMetrics.stageHeight).toBeGreaterThan(layoutMetrics.stageWidth);
+    expect(layoutMetrics.buttonHeight).toBeGreaterThanOrEqual(40);
+
+    await page.evaluate(() => {
+      let currentFrame: SyntheticLandmark[] | null = null;
+      (
+        window as unknown as { __setMobileFrame?: (f: SyntheticLandmark[] | null) => void }
+      ).__setMobileFrame = (f) => {
+        currentFrame = f;
+      };
+      window.__AIR_WRITING_TEST_BRIDGE__?.setMockLandmarksProvider(() => currentFrame);
+    });
+
+    await page.getByRole('button', { name: 'Start Camera' }).first().click();
+    await expect(page.getByRole('button', { name: 'Stop Camera' })).toBeVisible();
+
+    // Flip to rear camera -> automatically disables Mirror
+    const flipBtn = page.getByRole('button', { name: 'Switch to rear camera' });
+    await expect(flipBtn).toBeVisible();
+    await flipBtn.click();
+
+    await expect(page.getByRole('button', { name: 'Mirror' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    const modes = await page.evaluate(
+      () => (window as unknown as { __facingModes: Array<string | undefined> }).__facingModes
+    );
+    expect(modes).toEqual(['user', 'environment']);
+
+    // Draw stroke on portrait mobile canvas
+    const pts = interpolateLine(0.25, 0.35, 0.75, 0.65, 8);
+    for (const pt of pts) {
+      const frame = makeHandFrame(pt.x, pt.y, true);
+      await page.evaluate((f) => {
+        (
+          window as unknown as { __setMobileFrame: (x: SyntheticLandmark[] | null) => void }
+        ).__setMobileFrame(f);
+        window.__AIR_WRITING_TEST_BRIDGE__?.processLandmarks(f, performance.now());
+      }, frame);
+      await page.waitForTimeout(16);
+    }
+    const release = makeHandFrame(0.75, 0.65, false);
+    await page.evaluate((f) => {
+      (
+        window as unknown as { __setMobileFrame: (x: SyntheticLandmark[] | null) => void }
+      ).__setMobileFrame(f);
+      window.__AIR_WRITING_TEST_BRIDGE__?.processLandmarks(f, performance.now());
+    }, release);
+
+    await expect(page.getByTestId('stroke-count')).toHaveText('1');
+    await page.getByRole('button', { name: 'Stop Camera' }).click();
+    await context.close();
+  });
 });

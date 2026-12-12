@@ -166,6 +166,7 @@ export function useAirWritingController({
   const [cameraError, setCameraError] = useState<CameraErrorInfo | null>(null);
   const [cameras, setCameras] = useState<CameraDeviceOption[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [brush, setBrush] = useState<BrushSettings>({
     color: initialColor,
     size: initialSize,
@@ -230,6 +231,7 @@ export function useAirWritingController({
   const trackEndedCleanupRef = useRef<(() => void) | null>(null);
   const trackerRef = useRef<HandLandmarkDetector | null>(null);
   const rafIdRef = useRef<number | null>(null);
+  const lastVideoTimeRef = useRef<number>(-1);
   const isStoppingRef = useRef(false);
   const startRequestIdRef = useRef(0);
   const mockLandmarksProviderRef = useRef<(() => MockLandmarksInput) | null>(null);
@@ -333,7 +335,11 @@ export function useAirWritingController({
     const rect = stage.getBoundingClientRect();
     const cssWidth = Math.max(1, Math.round(rect.width));
     const cssHeight = Math.max(1, Math.round(rect.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const isCoarsePointer =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    const maxDpr = isCoarsePointer ? 1.5 : 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
     containerSizeRef.current = { width: cssWidth, height: cssHeight };
     dprRef.current = dpr;
@@ -571,6 +577,7 @@ export function useAirWritingController({
       videoRef.current.pause();
       videoRef.current.srcObject = null;
     }
+    lastVideoTimeRef.current = -1;
   }, []);
 
   const stopCamera = useCallback(() => {
@@ -642,8 +649,10 @@ export function useAirWritingController({
         video &&
         tracker &&
         video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-        video.videoWidth > 0
+        video.videoWidth > 0 &&
+        video.currentTime !== lastVideoTimeRef.current
       ) {
+        lastVideoTimeRef.current = video.currentTime;
         try {
           const hands = tracker.detectForVideo(video, performance.now());
           processDetectedHands(hands, performance.now());
@@ -662,7 +671,7 @@ export function useAirWritingController({
   }, [handleTrackingDropped, processDetectedHands, processLandmarks]);
 
   const startCameraWithDevice = useCallback(
-    async (deviceId?: string) => {
+    async (deviceId?: string, nextFacingMode: 'user' | 'environment' = facingMode) => {
       const requestId = startRequestIdRef.current + 1;
       startRequestIdRef.current = requestId;
 
@@ -689,7 +698,7 @@ export function useAirWritingController({
               height: { ideal: 720 },
             }
           : {
-              facingMode: 'user',
+              facingMode: nextFacingMode,
               width: { ideal: 1280 },
               height: { ideal: 720 },
             };
@@ -753,15 +762,15 @@ export function useAirWritingController({
         }
       }
     },
-    [handleUnexpectedDisconnect, refreshCameraList, releaseMediaStream, startDetectionLoop]
+    [facingMode, handleUnexpectedDisconnect, refreshCameraList, releaseMediaStream, startDetectionLoop]
   );
 
   const startCamera = useCallback(async () => {
     if (cameraStatus === 'starting' || cameraStatus === 'active') {
       return;
     }
-    await startCameraWithDevice(selectedDeviceId || undefined);
-  }, [cameraStatus, selectedDeviceId, startCameraWithDevice]);
+    await startCameraWithDevice(selectedDeviceId || undefined, facingMode);
+  }, [cameraStatus, facingMode, selectedDeviceId, startCameraWithDevice]);
 
   const switchCamera = useCallback(
     async (deviceId: string) => {
@@ -771,6 +780,17 @@ export function useAirWritingController({
     },
     [handleTrackingDropped, startCameraWithDevice]
   );
+
+  const flipCameraFacing = useCallback(async () => {
+    const nextFacing = facingMode === 'user' ? 'environment' : 'user';
+    setFacingMode(nextFacing);
+    setSelectedDeviceId('');
+    updateStudio({ ...studioRef.current, mirrored: nextFacing === 'user' });
+    handleTrackingDropped();
+    if (cameraStatus === 'active') {
+      await startCameraWithDevice(undefined, nextFacing);
+    }
+  }, [cameraStatus, facingMode, handleTrackingDropped, startCameraWithDevice, updateStudio]);
 
   const undo = useCallback(() => {
     strokeStateRef.current = undoLastStroke(strokeStateRef.current);
@@ -956,6 +976,8 @@ export function useAirWritingController({
     startCamera,
     stopCamera,
     switchCamera,
+    flipCameraFacing,
+    facingMode,
     undo,
     redo,
     clearCanvas,

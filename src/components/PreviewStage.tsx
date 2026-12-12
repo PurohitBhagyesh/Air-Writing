@@ -1,4 +1,4 @@
-import { Camera, FlipHorizontal2, Grid3x3, Hand, SunMedium, Video } from 'lucide-react';
+import { Camera, FlipHorizontal2, Grid3x3, Hand, RefreshCw, SunMedium, Video } from 'lucide-react';
 import { useId, type RefObject } from 'react';
 import type {
   CameraDeviceOption,
@@ -17,11 +17,13 @@ export interface PreviewStageProps {
   cameraError: CameraErrorInfo | null;
   cameras: readonly CameraDeviceOption[];
   selectedDeviceId: string;
+  facingMode: 'user' | 'environment';
   trackingUiStatus: TrackingUiStatus;
   studio: StudioSettings;
   hasArtwork: boolean;
   onStartCamera: () => void;
   onSwitchCamera: (deviceId: string) => void;
+  onFlipFacing: () => void;
   onStudioChange: (next: StudioSettings) => void;
   onSaveSnapshot: () => void;
 }
@@ -35,11 +37,13 @@ export function PreviewStage({
   cameraError,
   cameras,
   selectedDeviceId,
+  facingMode,
   trackingUiStatus,
   studio,
   hasArtwork,
   onStartCamera,
   onSwitchCamera,
+  onFlipFacing,
   onStudioChange,
   onSaveSnapshot,
 }: PreviewStageProps) {
@@ -223,6 +227,16 @@ export function PreviewStage({
           >
             <FlipHorizontal2 size={16} strokeWidth={1.5} aria-hidden="true" />
             Mirror
+          </button>
+          <button
+            type="button"
+            className="btn btn-chip mobile-only-flip"
+            onClick={onFlipFacing}
+            disabled={cameraStatus !== 'active'}
+            aria-label={`Switch to ${facingMode === 'user' ? 'rear' : 'front'} camera`}
+          >
+            <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
+            {facingMode === 'user' ? 'Rear' : 'Front'}
           </button>
           <button
             type="button"

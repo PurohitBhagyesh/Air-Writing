@@ -60,6 +60,8 @@ export function App() {
     startCamera,
     stopCamera,
     switchCamera,
+    flipCameraFacing,
+    facingMode,
     undo,
     redo,
     clearCanvas,
@@ -133,11 +135,13 @@ export function App() {
             cameraError={cameraError}
             cameras={cameras}
             selectedDeviceId={selectedDeviceId}
+            facingMode={facingMode}
             trackingUiStatus={trackingUiStatus}
             studio={studio}
             hasArtwork={hasArtwork}
             onStartCamera={startCamera}
             onSwitchCamera={switchCamera}
+            onFlipFacing={flipCameraFacing}
             onStudioChange={setStudio}
             onSaveSnapshot={saveSnapshot}
           />

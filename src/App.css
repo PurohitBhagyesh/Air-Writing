@@ -263,6 +263,7 @@
   line-height: 1;
   font-weight: 500;
   white-space: nowrap;
+  touch-action: manipulation;
   cursor: pointer;
   transition:
     background-color 140ms var(--ease-out),
@@ -864,6 +865,10 @@
   color: var(--text-primary);
 }
 
+.mobile-only-flip {
+  display: none;
+}
+
 @media (max-width: 1020px) {
   .app-shell {
     padding: 16px;
@@ -884,6 +889,125 @@
 
   .toolbar-divider {
     display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell {
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+
+  .app-header {
+    min-block-size: 40px;
+    gap: 8px;
+  }
+
+  .brand-subtitle {
+    display: none;
+  }
+
+  .app-title {
+    font-size: 28px;
+  }
+
+  .toolbar {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .toolbar-camera,
+  .toolbar-colors,
+  .toolbar-size,
+  .toolbar-actions {
+    inline-size: 100%;
+  }
+
+  .toolbar-camera .btn {
+    inline-size: 100%;
+  }
+
+  .toolbar-colors {
+    justify-content: space-between;
+  }
+
+  .swatch-row {
+    gap: 8px;
+  }
+
+  .toolbar-size {
+    justify-content: space-between;
+  }
+
+  .size-slider {
+    flex: 1 1 auto;
+    max-inline-size: none;
+  }
+
+  .toolbar-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .toolbar-actions .btn-accent {
+    grid-column: span 2;
+  }
+
+  .preview-stage {
+    aspect-ratio: 4 / 5;
+    min-block-size: 320px;
+    max-block-size: 58dvh;
+  }
+
+  .stage-overlay {
+    padding: 16px;
+  }
+
+  .stage-card {
+    padding: 20px;
+  }
+
+  .stage-title {
+    font-size: 24px;
+  }
+
+  .viewfinder-bar {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .viewfinder-bar-controls {
+    inline-size: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mobile-only-flip {
+    display: inline-flex;
+  }
+
+  .guide-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .btn-chip,
+  .camera-select {
+    min-block-size: 40px;
+  }
+
+  .color-swatch,
+  .custom-color-picker,
+  .custom-color-ring {
+    inline-size: 28px;
+    block-size: 28px;
+    min-inline-size: 28px;
+    min-block-size: 28px;
   }
 }
 

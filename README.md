@@ -1,29 +1,29 @@
 # Air Writing
 
-**Air Writing** is an on-device browser camera studio that turns your index fingertips into virtual paintbrushes. Hold one or both hands in front of your webcam, pinch thumb and index finger to put the brush down, and release to move cleanly to another part of the canvas.
+**Air Writing** is an on-device browser camera studio that turns your index fingertips into virtual paintbrushes. Hold one or both hands in front of your webcam or mobile camera, pinch thumb and index finger to put the brush down, and release to move cleanly to another part of the canvas.
 
-![React](https://img.shields.io/badge/React-19-22d3ee?style=flat-square)
-![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6?style=flat-square)
-![Vite](https://img.shields.io/badge/Vite-8-646cff?style=flat-square)
-![MediaPipe](https://img.shields.io/badge/MediaPipe-Hand%20Landmarker-34d399?style=flat-square)
+![React](https://img.shields.io/badge/React-19-01949a?style=flat-square)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-01757a?style=flat-square)
+![Vite](https://img.shields.io/badge/Vite-8-072b2c?style=flat-square)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-Hand%20Landmarker-01949a?style=flat-square)
 
 ---
 
-## Features
+## Key Features
 
-- **100% On-Device Processing**: Camera access is requested only after selecting **Start Camera**, and all MediaPipe WASM and model assets run locally in the browser (`public/mediapipe/wasm` and `public/models/hand_landmarker.task`). Video tracks are released immediately when stopping the camera or closing the tab.
+- **100% On-Device Processing**: Camera access is requested only after selecting **Start Camera**, and all MediaPipe WASM and model assets run locally in the browser (`public/mediapipe/wasm` and `public/models/hand_landmarker.task`). Video tracks are released immediately when stopping the camera, closing the tab, or disconnecting hardware.
 - **Dual-Hand Studio Tracking**: Tracks up to two hands concurrently (`Hand 1` and `Hand 2`) with spatial channel matching (`matchHandsToChannels`), independent One Euro fingertip smoothing, and independent pinch hysteresis so both hands can draw simultaneously without cross-wiring.
 - **Steady Pinch & Alignment**:
   - **One Euro Filter** (`src/tracking/smoothing.ts`) reduces hover jitter while keeping fast writing responsive, and resets on tracking loss so reacquiring a hand never draws a stray line.
   - **Normalized Pinch Hysteresis** (`src/tracking/pinchDetector.ts`) normalizes thumb-to-index distance by palm size (aspect-ratio corrected) with separate start (`0.34`) and release (`0.48`) thresholds.
-  - **Responsive Alignment** (`src/tracking/coordinates.ts`) maps raw landmarks to the mirrored `object-fit: cover` preview across viewport resizes.
-- **Camera Studio Viewfinder & Overlays**:
-  - Live viewfinder framing, live hand-count tally, and dual-hand channel telemetry.
-  - Compact viewfinder bar: **Grid** (rule-of-thirds + baseline guide), **Skeleton** (21-point hand overlay), **Dim** (dims video background so strokes pop), **Mirror**, a multi-camera **device selector** (shown when multiple webcams are available), and **Snapshot** (exports a composite PNG of the camera frame + artwork).
-- **Non-Destructive Strokes & Exports**:
-  - Each stroke stores its own color, size, and normalized points (`src/drawing/strokeEngine.ts`), with an offscreen committed-stroke cache for smooth 60fps drawing.
-  - **Undo Last Stroke** (`Cmd/Ctrl + Z`), **Redo** (`Cmd/Ctrl + Shift + Z` / `Cmd/Ctrl + Y`), **Clear Canvas**, **Copy PNG** (transparent PNG to clipboard), and **Download PNG** (transparent background, excluding cursor and studio overlays).
-- **Accessible & Resilient**: Keyboard-accessible controls, ARIA live status updates, automatic stroke termination on tab hide (`visibilitychange`), and recovery guidance for permission denied, no camera detected, busy camera, or mid-session camera disconnect (`ended`).
+  - **Responsive Alignment** (`src/tracking/coordinates.ts`) maps raw landmarks to the mirrored or unmirrored `object-fit: cover` preview across desktop and portrait mobile viewports.
+- **Mobile-Ready & Performance-Optimized**:
+  - **Zero Redundant Inference**: Skips MediaPipe inference when `video.currentTime` has not advanced, cutting CPU/GPU load on 60Hz/120Hz screens with 30fps cameras.
+  - **Offscreen Stroke Cache & Discrete UI State**: Finished strokes are cached on an offscreen canvas (`committedCacheRef`), and React state updates only on discrete status transitions (`Standby` / `Hovering` / `Drawing`).
+  - **Mobile Studio Ergonomics**: Switches to a portrait `4:5` viewfinder below `720px`, enlarges coarse touch targets (`>= 40px`), caps Retina DPR (`1.5x` on coarse pointers), respects safe-area insets, and provides a **Front / Rear** camera flip toggle (automatically disabling mirroring for the rear camera).
+- **Exports & Overlays**:
+  - Viewfinder toggles (**Grid**, **Skeleton**, **Dim**, **Mirror**), multi-camera **device selector**, **Snapshot** (composite video + strokes), **Copy PNG** (clipboard), and **Download PNG** (transparent artwork only).
+- **Accessible & Resilient**: Keyboard-accessible controls, ARIA live status updates, automatic stroke termination on tab hide (`visibilitychange`), and recovery guidance for permission denied, no camera detected, busy camera, or unexpected disconnect.
 
 ---
 
@@ -33,6 +33,7 @@
 
 - Node.js 20+ (tested on Node v26.8.1)
 - A modern browser with WebRTC (`getUserMedia`), WebAssembly, and WebGL/CPU support
+- **HTTPS or `localhost`**: Browsers (especially iOS Safari and Android Chrome) block `getUserMedia` on insecure `http://` LAN IPs. Use `https://` or `http://localhost` when testing on mobile devices.
 
 ### Run Locally
 
@@ -41,7 +42,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173`) and click **Start Camera**.
+Open the local URL printed by Vite (typically `http://localhost:5173`) and select **Start Camera**.
 
 ### Production Build
 
@@ -55,8 +56,8 @@ npm run preview
 ## Controls & Shortcuts
 
 - **Pinch to draw. Release to move.** — Pinch thumb tip and index fingertip together to paint; release to lift the brush.
-- **Ink & Size** — Pick a preset color swatch, open the custom color picker, and adjust brush size (`4px`–`32px`). Only new strokes use updated brush settings.
-- **Studio Toggles** — Toggle **Grid**, **Skeleton**, **Dim Feed**, and **Mirror** without affecting exported artwork.
+- **Ink & Size** — Pick a preset color swatch, open the custom `+` color picker, and adjust brush size (`4px`–`32px`). Existing strokes preserve their original color and size.
+- **Viewfinder Bar** — Toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), switch cameras when multiple inputs are connected, or take a **Snapshot**.
 - **Keyboard Shortcuts**:
   - `Cmd/Ctrl + Z` — Undo Last Stroke
   - `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y` — Redo
@@ -75,34 +76,41 @@ npm run build
 # Run unit & component tests (Vitest + Testing Library)
 npm test
 
-# Run headless Chrome end-to-end tests (Playwright)
+# Run headless Chrome end-to-end tests (Playwright — desktop & mobile viewports)
 npm run test:e2e
 ```
+
+---
+
+## Documentation
+
+- [Architecture & Tracking Pipeline](docs/ARCHITECTURE.md)
+- [Contributing Guide](CONTRIBUTING.md)
 
 ---
 
 ## Project Structure
 
 ```text
-├── e2e/
-│   └── air-writing.spec.ts           # Playwright E2E tests (HELLO demo, dual-hand, MediaPipe load, PNG export)
+├── .github/workflows/ci.yml          # CI checks (lint, typecheck/build, unit tests)
+├── docs/ARCHITECTURE.md              # Tracking, coordinate math, caching, and lifecycle docs
+├── e2e/air-writing.spec.ts           # Playwright E2E tests (desktop HELLO, dual-hand, mobile, disconnect)
 ├── public/
-│   ├── mediapipe/wasm/               # Local MediaPipe WASM runtime (copied on npm install)
+│   ├── mediapipe/wasm/               # Local MediaPipe WASM runtime (synced on npm install)
 │   └── models/hand_landmarker.task   # Local MediaPipe Hand Landmarker model
-├── scripts/
-│   └── setup-mediapipe.mjs           # Postinstall script syncing MediaPipe WASM into public/
+├── scripts/setup-mediapipe.mjs       # Postinstall script copying MediaPipe WASM into public/
 └── src/
     ├── __tests__/                    # Vitest unit & component tests
     ├── components/
-    │   ├── PreviewStage.tsx          # Mirrored video, dual canvases, studio HUD, error/status overlays
-    │   └── Toolbar.tsx               # Camera, color, size, studio toggles, undo/redo/clear/export controls
+    │   ├── PreviewStage.tsx          # Video stage, dual canvases, viewfinder bar, error/status overlays
+    │   └── Toolbar.tsx               # Camera, ink, size, undo/redo/clear/copy/download controls
     ├── drawing/
     │   ├── palette.ts                # Preset brush color swatches
-    │   └── strokeEngine.ts           # Stroke state, dual-hand cursors, studio overlays, transparent PNG export
+    │   └── strokeEngine.ts           # Stroke state, dual-hand cursors, studio overlays, PNG/snapshot export
     ├── hooks/
-    │   └── useAirWritingController.ts # Camera lifecycle, rAF tracking loop, dual-hand orchestration
+    │   └── useAirWritingController.ts # Camera lifecycle, throttled rAF loop, dual-hand orchestration
     └── tracking/
-        ├── cameraErrors.ts           # Browser camera error mapping & recovery hints
+        ├── cameraErrors.ts           # Browser camera error & disconnect recovery mapping
         ├── coordinates.ts            # Mirrored & object-fit: cover coordinate mapping
         ├── handTracker.ts            # MediaPipe HandLandmarker wrapper (numHands: 2)
         ├── multiHandMatcher.ts       # Spatial slot matching for stable dual-hand tracking

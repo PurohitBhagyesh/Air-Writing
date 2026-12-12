@@ -225,13 +225,35 @@ export function useAirWritingController({
   const dprRef = useRef<number>(1);
 
   const smoothersRef = useRef<Record<HandChannelId, PointSmoother>>({
-    hand1: new PointSmoother({ minCutoff: 1.1, beta: 0.14, dCutoff: 1.0 }),
-    hand2: new PointSmoother({ minCutoff: 1.1, beta: 0.14, dCutoff: 1.0 }),
+    hand1: new PointSmoother({
+      minCutoff: 1.05,
+      beta: 16.0,
+      dCutoff: 1.2,
+      deadzone: 0.00075,
+      outlierThreshold: 0.22,
+    }),
+    hand2: new PointSmoother({
+      minCutoff: 1.05,
+      beta: 16.0,
+      dCutoff: 1.2,
+      deadzone: 0.00075,
+      outlierThreshold: 0.22,
+    }),
   });
 
   const pinchDetectorsRef = useRef<Record<HandChannelId, PinchDetector>>({
-    hand1: new PinchDetector({ startThreshold: 0.34, endThreshold: 0.45, ratioSmoothing: 0.72 }),
-    hand2: new PinchDetector({ startThreshold: 0.34, endThreshold: 0.45, ratioSmoothing: 0.72 }),
+    hand1: new PinchDetector({
+      startThreshold: 0.34,
+      endThreshold: 0.45,
+      ratioSmoothing: 0.64,
+      releaseSmoothing: 0.84,
+    }),
+    hand2: new PinchDetector({
+      startThreshold: 0.34,
+      endThreshold: 0.45,
+      ratioSmoothing: 0.64,
+      releaseSmoothing: 0.84,
+    }),
   });
 
   const previousAnchorsRef = useRef<Record<HandChannelId, Point | null>>({
@@ -741,11 +763,13 @@ export function useAirWritingController({
               deviceId: { exact: deviceId },
               width: { ideal: 1280 },
               height: { ideal: 720 },
+              frameRate: { ideal: 60 },
             }
           : {
               facingMode: nextFacingMode,
               width: { ideal: 1280 },
               height: { ideal: 720 },
+              frameRate: { ideal: 60 },
             };
 
         acquiredStream = await navigator.mediaDevices.getUserMedia({

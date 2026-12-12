@@ -14,8 +14,10 @@ export interface PinchDetectorOptions {
   startThreshold?: number;
   /** Normalized pinch distance ratio above which a pinch ends (brush up). */
   endThreshold?: number;
-  /** Optional EMA factor in (0, 1] applied to pinchRatio to suppress single-frame jitter. */
+  /** Optional EMA factor in (0, 1] applied while engaging/holding a pinch. */
   ratioSmoothing?: number;
+  /** Faster EMA factor in (0, 1] applied as fingers open so releases feel crisp with minimal drag. */
+  releaseSmoothing?: number;
 }
 
 export interface PinchEvaluation {
@@ -82,6 +84,7 @@ export class PinchDetector {
   readonly startThreshold: number;
   readonly endThreshold: number;
   private readonly ratioSmoothing: number;
+  private readonly releaseSmoothing: number;
 
   private pinching = false;
   private smoothedRatio: number | null = null;
@@ -89,7 +92,8 @@ export class PinchDetector {
   constructor(options: PinchDetectorOptions = {}) {
     this.startThreshold = options.startThreshold ?? 0.34;
     this.endThreshold = options.endThreshold ?? 0.48;
-    this.ratioSmoothing = options.ratioSmoothing ?? 0.7;
+    this.ratioSmoothing = options.ratioSmoothing ?? 0.68;
+    this.releaseSmoothing = options.releaseSmoothing ?? this.ratioSmoothing;
 
     if (this.startThreshold >= this.endThreshold) {
       throw new Error('Pinch startThreshold must be strictly smaller than endThreshold.');
@@ -111,10 +115,15 @@ export class PinchDetector {
       return { isPinching: false, pinchRatio: null };
     }
 
-    this.smoothedRatio =
-      this.smoothedRatio === null
-        ? rawRatio
-        : this.ratioSmoothing * rawRatio + (1 - this.ratioSmoothing) * this.smoothedRatio;
+    if (this.smoothedRatio === null) {
+      this.smoothedRatio = rawRatio;
+    } else {
+      const alpha =
+        this.pinching && rawRatio > this.smoothedRatio
+          ? this.releaseSmoothing
+          : this.ratioSmoothing;
+      this.smoothedRatio = alpha * rawRatio + (1 - alpha) * this.smoothedRatio;
+    }
 
     if (!this.pinching && this.smoothedRatio <= this.startThreshold) {
       this.pinching = true;

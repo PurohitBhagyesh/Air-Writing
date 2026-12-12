@@ -89,6 +89,30 @@ describe('PointSmoother', () => {
     expect(reacquired.x).toBeCloseTo(0.85, 5);
     expect(reacquired.y).toBeCloseTo(0.75, 5);
   });
+
+  it('rejects single-frame outlier spikes without yanking the brush', () => {
+    const smoother = new PointSmoother({ outlierThreshold: 0.2 });
+    smoother.smooth({ x: 0.3, y: 0.5 }, 0);
+    smoother.smooth({ x: 0.31, y: 0.5 }, 16);
+
+    // 1-frame MediaPipe teleport spike
+    const spiked = smoother.smooth({ x: 0.85, y: 0.5 }, 32);
+    expect(spiked.x).toBeLessThan(0.35);
+
+    // Next frame returns to true hand path
+    const recovered = smoother.smooth({ x: 0.32, y: 0.5 }, 48);
+    expect(recovered.x).toBeCloseTo(0.315, 1);
+  });
+
+  it('tracks rapid intentional strokes with low lag under radial speed scaling', () => {
+    const smoother = new PointSmoother({ minCutoff: 1.05, beta: 16.0 });
+    smoother.smooth({ x: 0.1, y: 0.5 }, 0);
+    let last = { x: 0.1, y: 0.5 };
+    for (let i = 1; i <= 5; i += 1) {
+      last = smoother.smooth({ x: 0.1 + i * 0.08, y: 0.5 }, i * 16);
+    }
+    expect(last.x).toBeGreaterThan(0.46);
+  });
 });
 
 describe('PinchDetector', () => {

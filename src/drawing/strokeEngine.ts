@@ -17,7 +17,7 @@ export interface StrokeEngineState {
 }
 
 const REFERENCE_DIMENSION = 720;
-const MIN_POINT_DISTANCE_SQ = 0.0024 * 0.0024;
+const MIN_POINT_DISTANCE_SQ = 0.0014 * 0.0014;
 
 const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -339,10 +339,10 @@ export function renderStrokesToCanvas(
 
 function drawStudioGrid(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = 'rgba(219, 232, 216, 0.14)';
   ctx.lineWidth = 1;
 
-  // Rule of thirds vertical and horizontal guides
+  // Rule-of-thirds vertical and horizontal guides
   for (const fraction of [1 / 3, 2 / 3]) {
     const x = Math.round(width * fraction) + 0.5;
     ctx.beginPath();
@@ -357,13 +357,34 @@ function drawStudioGrid(ctx: CanvasRenderingContext2D, width: number, height: nu
     ctx.stroke();
   }
 
-  // Subtle writing baseline guide at lower-middle
-  ctx.setLineDash([6, 6]);
-  ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
-  const baselineY = Math.round(height * 0.62) + 0.5;
+  // Subtle optical center crosshair
+  const centerX = Math.round(width * 0.5) + 0.5;
+  const centerY = Math.round(height * 0.5) + 0.5;
+  ctx.strokeStyle = 'rgba(219, 232, 216, 0.24)';
   ctx.beginPath();
-  ctx.moveTo(width * 0.08, baselineY);
-  ctx.lineTo(width * 0.92, baselineY);
+  ctx.moveTo(centerX - 10, centerY);
+  ctx.lineTo(centerX + 10, centerY);
+  ctx.moveTo(centerX, centerY - 10);
+  ctx.lineTo(centerX, centerY + 10);
+  ctx.stroke();
+
+  // Subtle writing baseline guide at lower-middle with architectural end ticks
+  ctx.setLineDash([5, 6]);
+  ctx.strokeStyle = 'rgba(45, 212, 191, 0.34)';
+  const baselineY = Math.round(height * 0.62) + 0.5;
+  const leftX = Math.round(width * 0.08) + 0.5;
+  const rightX = Math.round(width * 0.92) + 0.5;
+  ctx.beginPath();
+  ctx.moveTo(leftX, baselineY);
+  ctx.lineTo(rightX, baselineY);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(leftX, baselineY - 5);
+  ctx.lineTo(leftX, baselineY + 5);
+  ctx.moveTo(rightX, baselineY - 5);
+  ctx.lineTo(rightX, baselineY + 5);
   ctx.stroke();
 
   ctx.restore();
@@ -379,8 +400,10 @@ function drawHandSkeleton(
   if (skeleton.length < 21) return;
 
   ctx.save();
-  ctx.strokeStyle = isPinching ? 'rgba(52, 211, 153, 0.45)' : 'rgba(255, 255, 255, 0.24)';
-  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = isPinching ? 'rgba(45, 212, 191, 0.54)' : 'rgba(219, 232, 216, 0.24)';
+  ctx.lineWidth = isPinching ? 1.75 : 1.35;
 
   for (const [startIdx, endIdx] of HAND_CONNECTIONS) {
     const a = skeleton[startIdx];
@@ -394,10 +417,15 @@ function drawHandSkeleton(
   for (let i = 0; i < skeleton.length; i += 1) {
     if (i === 4 || i === 8) continue;
     const pt = skeleton[i];
+    const px = pt.x * width;
+    const py = pt.y * height;
     ctx.beginPath();
-    ctx.arc(pt.x * width, pt.y * height, 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+    ctx.fillStyle = isPinching ? 'rgba(238, 244, 236, 0.78)' : 'rgba(219, 232, 216, 0.45)';
     ctx.fill();
+    ctx.strokeStyle = 'rgba(7, 43, 44, 0.55)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
   }
 
   ctx.restore();
@@ -427,21 +455,24 @@ function drawSingleHandCursor(
   const nibRadius = Math.max(4, nibDiameter / 2);
 
   if (!hand.isPinching && hand.thumbTip && hand.indexTip) {
+    const tx = hand.thumbTip.x * width;
+    const ty = hand.thumbTip.y * height;
     ctx.save();
     ctx.beginPath();
-    ctx.setLineDash([4, 4]);
-    ctx.moveTo(hand.thumbTip.x * width, hand.thumbTip.y * height);
-    ctx.lineTo(hand.indexTip.x * width, hand.indexTip.y * height);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 4]);
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(cx, cy);
+    ctx.strokeStyle = 'rgba(219, 232, 216, 0.5)';
+    ctx.lineWidth = 1.25;
     ctx.stroke();
 
+    ctx.setLineDash([]);
     ctx.beginPath();
-    ctx.arc(hand.thumbTip.x * width, hand.thumbTip.y * height, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.arc(tx, ty, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#eef4ec';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(7, 43, 44, 0.85)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
   }
@@ -451,12 +482,12 @@ function drawSingleHandCursor(
   if (hand.isPinching) {
     ctx.beginPath();
     ctx.arc(cx, cy, nibRadius + 7, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fillStyle = 'rgba(219, 232, 216, 0.2)';
     ctx.fill();
 
     ctx.beginPath();
     ctx.arc(cx, cy, nibRadius + 2.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = 'rgba(7, 43, 44, 0.94)';
     ctx.lineWidth = 3;
     ctx.stroke();
 
@@ -464,8 +495,8 @@ function drawSingleHandCursor(
     ctx.arc(cx, cy, nibRadius, 0, Math.PI * 2);
     ctx.fillStyle = brush.color;
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#eef4ec';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
   } else {
     const hoverRadius = Math.max(10, nibRadius + 5);
@@ -475,53 +506,79 @@ function drawSingleHandCursor(
         0,
         Math.min(1, 1 - (hand.pinchRatio - startThreshold) / 0.65)
       );
-      const guideRadius = hoverRadius + 14 * (1 - proximity);
-      ctx.beginPath();
-      ctx.arc(cx, cy, guideRadius, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.28 + 0.45 * proximity})`;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      if (proximity > 0.04) {
+        const arcRadius = hoverRadius + 6;
+        ctx.beginPath();
+        ctx.arc(
+          cx,
+          cy,
+          arcRadius,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * proximity
+        );
+        ctx.strokeStyle = `rgba(45, 212, 191, ${0.42 + 0.5 * proximity})`;
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
     }
 
     ctx.beginPath();
     ctx.arc(cx, cy, hoverRadius, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(7, 43, 44, 0.86)';
+    ctx.lineWidth = 3.5;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(cx, cy, hoverRadius, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#eef4ec';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
+    // Fine cardinal reticle ticks for razor-precise alignment
+    ctx.strokeStyle = 'rgba(238, 244, 236, 0.82)';
+    ctx.lineWidth = 1.2;
+    const tickIn = hoverRadius - 2.5;
+    const tickOut = hoverRadius + 2.5;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * tickIn, cy + dy * tickIn);
+      ctx.lineTo(cx + dx * tickOut, cy + dy * tickOut);
+      ctx.stroke();
+    }
+
     ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(3, nibRadius * 0.65), 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(3, nibRadius * 0.62), 0, Math.PI * 2);
     ctx.fillStyle = brush.color;
-    ctx.globalAlpha = 0.72;
+    ctx.globalAlpha = 0.78;
     ctx.fill();
     ctx.globalAlpha = 1;
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
   }
 
   if (showDualBadge) {
     const badgeLabel = hand.handId === 'hand1' ? '1' : '2';
-    const bx = cx + nibRadius + 12;
-    const by = cy - nibRadius - 10;
+    const bx = cx + nibRadius + 13;
+    const by = cy - nibRadius - 11;
     ctx.beginPath();
     ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(11, 14, 20, 0.88)';
+    ctx.fillStyle = 'rgba(7, 43, 44, 0.92)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.strokeStyle = 'rgba(219, 232, 216, 0.82)';
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 10px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#eef4ec';
+    ctx.font = '600 10px "IBM Plex Mono", ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(badgeLabel, bx, by + 0.5);
@@ -546,9 +603,9 @@ function drawShapeModeTrace(
   // 1. Subtle dashed guide of the raw hand trace
   ctx.save();
   ctx.beginPath();
-  ctx.setLineDash([5, 5]);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 5]);
+  ctx.strokeStyle = 'rgba(219, 232, 216, 0.36)';
+  ctx.lineWidth = 1.35;
   ctx.moveTo(stroke.points[0].x * width, stroke.points[0].y * height);
   for (let i = 1; i < stroke.points.length; i += 1) {
     ctx.lineTo(stroke.points[i].x * width, stroke.points[i].y * height);
@@ -556,12 +613,12 @@ function drawShapeModeTrace(
   ctx.stroke();
   ctx.restore();
 
-  // 2. Live ghost preview of the converted perfect shape
+  // 2. Live ghost preview of the converted perfect shape + geometric vertex nodes
   const aspectRatio = width > 0 && height > 0 ? width / height : 16 / 9;
   const recognized = recognizeGeometricShape(stroke.points, aspectRatio, true);
   if (recognized.shapeKind && recognized.points.length >= 2) {
     ctx.save();
-    ctx.globalAlpha = 0.72;
+    ctx.globalAlpha = 0.78;
     drawSingleStroke(
       ctx,
       {
@@ -572,6 +629,21 @@ function drawShapeModeTrace(
       width,
       height
     );
+
+    if (recognized.points.length <= 12) {
+      ctx.globalAlpha = 0.95;
+      for (const vertex of recognized.points) {
+        const vx = vertex.x * width;
+        const vy = vertex.y * height;
+        ctx.beginPath();
+        ctx.arc(vx, vy, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#eef4ec';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(7, 43, 44, 0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 }

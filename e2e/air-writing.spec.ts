@@ -456,7 +456,7 @@ test.describe('Air Writing End-to-End Demo', () => {
 
     await expect(page.getByTestId('hand1-status')).toHaveText('Hovering');
     await expect(page.getByTestId('hand2-status')).toHaveText('Hovering');
-    await expect(page.getByText('STUDIO LIVE · 2 HANDS')).toBeVisible();
+    await expect(page.getByText('Live · 2 hands')).toBeVisible();
 
     // Both hands pinch and draw concurrently
     for (let i = 0; i < leftPts.length; i += 1) {

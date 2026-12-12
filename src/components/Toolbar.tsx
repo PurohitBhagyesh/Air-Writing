@@ -1,17 +1,16 @@
+import { Download, Redo2, Trash2, Undo2, Video, VideoOff } from 'lucide-react';
 import { useId } from 'react';
 import { BRUSH_COLORS } from '../drawing/palette';
-import type { BrushSettings, CameraStatus, StudioSettings } from '../tracking/types';
+import type { BrushSettings, CameraStatus } from '../tracking/types';
 
 export interface ToolbarProps {
   cameraStatus: CameraStatus;
   brush: BrushSettings;
-  studio: StudioSettings;
   hasArtwork: boolean;
   canRedo: boolean;
   onStartCamera: () => void;
   onStopCamera: () => void;
   onBrushChange: (next: BrushSettings) => void;
-  onStudioChange: (next: StudioSettings) => void;
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
@@ -21,13 +20,11 @@ export interface ToolbarProps {
 export function Toolbar({
   cameraStatus,
   brush,
-  studio,
   hasArtwork,
   canRedo,
   onStartCamera,
   onStopCamera,
   onBrushChange,
-  onStudioChange,
   onUndo,
   onRedo,
   onClear,
@@ -43,15 +40,12 @@ export function Toolbar({
       <div className="toolbar-group toolbar-camera">
         {isCameraRunning ? (
           <button type="button" className="btn btn-danger" onClick={onStopCamera}>
-            <span className="btn-dot btn-dot-live" aria-hidden="true" />
+            <VideoOff size={16} strokeWidth={1.5} aria-hidden="true" />
             Stop Camera
           </button>
         ) : (
           <button type="button" className="btn btn-primary" onClick={onStartCamera}>
-            <svg className="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14v-4z" />
-              <rect x="3" y="6" width="12" height="12" rx="2" />
-            </svg>
+            <Video size={16} strokeWidth={1.5} aria-hidden="true" />
             Start Camera
           </button>
         )}
@@ -84,11 +78,9 @@ export function Toolbar({
               value={brush.color}
               onChange={(event) => onBrushChange({ ...brush, color: event.target.value })}
             />
-            <span
-              className="custom-color-ring"
-              style={{ backgroundColor: brush.color }}
-              aria-hidden="true"
-            />
+            <span className="custom-color-ring" aria-hidden="true">
+              +
+            </span>
           </label>
         </div>
       </div>
@@ -117,41 +109,6 @@ export function Toolbar({
 
       <div className="toolbar-divider" aria-hidden="true" />
 
-      <div className="toolbar-group toolbar-studio" role="group" aria-label="Studio viewfinder options">
-        <button
-          type="button"
-          className={`btn btn-chip${studio.showGrid ? ' is-active' : ''}`}
-          aria-pressed={studio.showGrid}
-          onClick={() => onStudioChange({ ...studio, showGrid: !studio.showGrid })}
-        >
-          Grid
-        </button>
-        <button
-          type="button"
-          className={`btn btn-chip${studio.showSkeleton ? ' is-active' : ''}`}
-          aria-pressed={studio.showSkeleton}
-          onClick={() => onStudioChange({ ...studio, showSkeleton: !studio.showSkeleton })}
-        >
-          Skeleton
-        </button>
-        <button
-          type="button"
-          className={`btn btn-chip${studio.dimVideo ? ' is-active' : ''}`}
-          aria-pressed={studio.dimVideo}
-          onClick={() => onStudioChange({ ...studio, dimVideo: !studio.dimVideo })}
-        >
-          Dim Feed
-        </button>
-        <button
-          type="button"
-          className={`btn btn-chip${studio.mirrored ? ' is-active' : ''}`}
-          aria-pressed={studio.mirrored}
-          onClick={() => onStudioChange({ ...studio, mirrored: !studio.mirrored })}
-        >
-          Mirror
-        </button>
-      </div>
-
       <div className="toolbar-group toolbar-actions">
         <button
           type="button"
@@ -159,6 +116,7 @@ export function Toolbar({
           onClick={onUndo}
           disabled={!hasArtwork}
         >
+          <Undo2 size={16} strokeWidth={1.5} aria-hidden="true" />
           Undo Last Stroke
         </button>
         <button
@@ -167,6 +125,7 @@ export function Toolbar({
           onClick={onRedo}
           disabled={!canRedo}
         >
+          <Redo2 size={16} strokeWidth={1.5} aria-hidden="true" />
           Redo
         </button>
         <button
@@ -175,6 +134,7 @@ export function Toolbar({
           onClick={onClear}
           disabled={!hasArtwork}
         >
+          <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
           Clear Canvas
         </button>
         <button
@@ -183,6 +143,7 @@ export function Toolbar({
           onClick={onDownloadPng}
           disabled={!hasArtwork}
         >
+          <Download size={16} strokeWidth={1.5} aria-hidden="true" />
           Download PNG
         </button>
       </div>

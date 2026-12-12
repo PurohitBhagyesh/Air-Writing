@@ -1,3 +1,4 @@
+import { FlipHorizontal2, Grid3x3, Hand, SunMedium, Video } from 'lucide-react';
 import type { RefObject } from 'react';
 import type {
   CameraErrorInfo,
@@ -17,6 +18,7 @@ export interface PreviewStageProps {
   studio: StudioSettings;
   hasArtwork: boolean;
   onStartCamera: () => void;
+  onStudioChange: (next: StudioSettings) => void;
 }
 
 export function PreviewStage({
@@ -30,6 +32,7 @@ export function PreviewStage({
   studio,
   hasArtwork,
   onStartCamera,
+  onStudioChange,
 }: PreviewStageProps) {
   const showIdleOverlay = cameraStatus === 'idle';
   const showStartingOverlay = cameraStatus === 'starting';
@@ -46,7 +49,8 @@ export function PreviewStage({
     .join(' ');
 
   return (
-    <div className="preview-stage" ref={stageRef}>
+    <div className="stage-column">
+      <div className="preview-stage" ref={stageRef}>
       <video
         ref={videoRef}
         className={videoClasses}
@@ -68,7 +72,6 @@ export function PreviewStage({
         aria-hidden="true"
       />
 
-      {/* Studio viewfinder framing brackets and live tally */}
       <div className="viewfinder-hud" aria-hidden="true">
         <span className="vf-corner vf-tl" />
         <span className="vf-corner vf-tr" />
@@ -80,9 +83,9 @@ export function PreviewStage({
         <div className="studio-tally" aria-hidden="true">
           <span className="tally-dot" />
           <span>
-            STUDIO LIVE
+            Live
             {tracking.handsDetectedCount > 0
-              ? ` · ${tracking.handsDetectedCount} ${tracking.handsDetectedCount === 1 ? 'HAND' : 'HANDS'}`
+              ? ` · ${tracking.handsDetectedCount} ${tracking.handsDetectedCount === 1 ? 'hand' : 'hands'}`
               : ''}
           </span>
         </div>
@@ -95,19 +98,19 @@ export function PreviewStage({
           <div className="stage-card">
             {!hasArtwork ? (
               <>
-                <p className="stage-eyebrow">Air Writing Studio · Dual-Hand Ready</p>
-                <h2 className="stage-title">Ready to write in the air</h2>
+                <h2 className="stage-title">Write in the air</h2>
                 <p className="stage-copy">
-                  Select <strong>Start Camera</strong> to turn either or both index fingertips
-                  into virtual paintbrushes. Video stays strictly on your device.
+                  Select Start Camera to turn either or both index fingertips into virtual
+                  paintbrushes. Frames stay on your device.
                 </p>
                 <button type="button" className="btn btn-primary" onClick={onStartCamera}>
+                  <Video size={16} strokeWidth={1.5} aria-hidden="true" />
                   Start Camera
                 </button>
               </>
             ) : (
               <div className="stage-compact-row">
-                <span>Camera on standby — your artwork is preserved.</span>
+                <span>Camera paused, drawing preserved</span>
                 <button type="button" className="btn btn-primary btn-sm" onClick={onStartCamera}>
                   Resume Camera
                 </button>
@@ -121,9 +124,9 @@ export function PreviewStage({
         <div className="stage-overlay stage-overlay-centered" role="status" aria-live="polite">
           <div className="stage-card">
             <div className="spinner" aria-hidden="true" />
-            <h2 className="stage-title">Initializing camera studio…</h2>
+            <h2 className="stage-title">Starting camera</h2>
             <p className="stage-copy">
-              Allow camera access if prompted while the local dual-hand tracker loads.
+              Allow camera access if prompted while the local hand tracker loads.
             </p>
           </div>
         </div>
@@ -132,7 +135,6 @@ export function PreviewStage({
       {showErrorOverlay && cameraError && (
         <div className="stage-overlay stage-overlay-centered" role="alert">
           <div className="stage-card stage-card-error">
-            <p className="stage-eyebrow stage-eyebrow-error">Camera unavailable</p>
             <h2 className="stage-title">{cameraError.title}</h2>
             <p className="stage-copy">{cameraError.message}</p>
             <p className="stage-recovery">{cameraError.recoveryHint}</p>
@@ -149,6 +151,50 @@ export function PreviewStage({
           No hand detected — hold one or both hands in view of the camera
         </div>
       )}
+      </div>
+
+      <div className="viewfinder-bar" role="group" aria-label="Studio viewfinder options">
+        <span className="viewfinder-bar-label">Viewfinder</span>
+        <div className="viewfinder-bar-controls">
+          <button
+            type="button"
+            className={`btn btn-chip${studio.showGrid ? ' is-active' : ''}`}
+            aria-pressed={studio.showGrid}
+            onClick={() => onStudioChange({ ...studio, showGrid: !studio.showGrid })}
+          >
+            <Grid3x3 size={16} strokeWidth={1.5} aria-hidden="true" />
+            Grid
+          </button>
+          <button
+            type="button"
+            className={`btn btn-chip${studio.showSkeleton ? ' is-active' : ''}`}
+            aria-pressed={studio.showSkeleton}
+            onClick={() => onStudioChange({ ...studio, showSkeleton: !studio.showSkeleton })}
+          >
+            <Hand size={16} strokeWidth={1.5} aria-hidden="true" />
+            Skeleton
+          </button>
+          <button
+            type="button"
+            className={`btn btn-chip${studio.dimVideo ? ' is-active' : ''}`}
+            aria-pressed={studio.dimVideo}
+            aria-label="Dim video feed"
+            onClick={() => onStudioChange({ ...studio, dimVideo: !studio.dimVideo })}
+          >
+            <SunMedium size={16} strokeWidth={1.5} aria-hidden="true" />
+            Dim
+          </button>
+          <button
+            type="button"
+            className={`btn btn-chip${studio.mirrored ? ' is-active' : ''}`}
+            aria-pressed={studio.mirrored}
+            onClick={() => onStudioChange({ ...studio, mirrored: !studio.mirrored })}
+          >
+            <FlipHorizontal2 size={16} strokeWidth={1.5} aria-hidden="true" />
+            Mirror
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

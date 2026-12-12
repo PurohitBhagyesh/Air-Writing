@@ -1,21 +1,43 @@
 :root {
-  color-scheme: dark;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+
+  /* Typography */
+  --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Mint Green (#dbe8d8) & Teal Blue (#01949a) Studio Ramp */
+  --mint-canvas: #dbe8d8;
+  --mint-paper: #eef4ec;
+  --mint-raised: #e4eee1;
+  --mint-hover: #d3e2cf;
+
+  --teal-brand: #01949a;
+  --teal-action: #01757a;
+  --teal-action-hover: #016166;
+  --teal-deep: #072b2c;
+
+  --text-primary: #072b2c;
+  --text-secondary: #244b4d;
+  --text-muted: #46686a;
+  --text-on-teal: #f2f7f1;
+  --text-on-teal-muted: #dbe8d8;
+
+  --border-hairline: rgba(7, 43, 44, 0.12);
+  --border-strong: rgba(7, 43, 44, 0.24);
+  --border-on-teal: rgba(219, 232, 216, 0.24);
+
+  --status-live: #15803d;
+  --status-warn: #92400e;
+  --status-error: #be123c;
+  --status-error-bg: #fdf2f4;
+
+  --focus-ring: #01757a;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  font-family: var(--font-sans);
   line-height: 1.5;
   font-weight: 400;
-
-  --bg-page: #07090d;
-  --bg-surface: #0f131b;
-  --bg-surface-elevated: #171d29;
-  --border-subtle: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.22);
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --accent: #22d3ee;
-  --accent-ink: #04131a;
-  --danger: #f43f5e;
-  --focus-ring: #38bdf8;
 }
 
 *,
@@ -28,10 +50,7 @@ html,
 body {
   margin: 0;
   min-block-size: 100dvh;
-  background:
-    radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.08) 0%, transparent 45%),
-    radial-gradient(circle at 85% 10%, rgba(56, 189, 248, 0.06) 0%, transparent 40%),
-    var(--bg-page);
+  background-color: var(--mint-canvas);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
 }
@@ -42,7 +61,7 @@ input {
 }
 
 :where(button, input, a):focus-visible {
-  outline: 3px solid var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

@@ -117,55 +117,6 @@ export function FullscreenDock({
         inert={!isOpen ? true : undefined}
       >
         <div className="dock-slider-track">
-          <div className="dock-group">
-            {isCameraRunning ? (
-              <button type="button" className="btn btn-danger" onClick={onStopCamera}>
-                <VideoOff size={16} strokeWidth={1.5} aria-hidden="true" />
-                Stop Camera
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary" onClick={onStartCamera}>
-                <Video size={16} strokeWidth={1.5} aria-hidden="true" />
-                Start Camera
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-chip mobile-only-flip"
-              onClick={onFlipFacing}
-              disabled={cameraStatus !== 'active'}
-              aria-label={`Switch to ${facingMode === 'user' ? 'rear' : 'front'} camera`}
-            >
-              <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
-              {facingMode === 'user' ? 'Rear' : 'Front'}
-            </button>
-          </div>
-
-          <div className="toolbar-divider" aria-hidden="true" />
-
-          <div className="mode-switch" role="group" aria-label="Fullscreen drawing mode">
-            <button
-              type="button"
-              className={`btn btn-chip${mode === 'draw' ? ' is-active' : ''}`}
-              aria-pressed={mode === 'draw'}
-              onClick={() => onModeChange('draw')}
-            >
-              <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
-              Draw
-            </button>
-            <button
-              type="button"
-              className={`btn btn-chip${mode === 'shape' ? ' is-active' : ''}`}
-              aria-pressed={mode === 'shape'}
-              onClick={() => onModeChange('shape')}
-            >
-              <Shapes size={16} strokeWidth={1.5} aria-hidden="true" />
-              Shape
-            </button>
-          </div>
-
-          <div className="toolbar-divider" aria-hidden="true" />
-
           <div className="dock-group" role="group" aria-label="Fullscreen brush color">
             <span className="control-label">Ink</span>
             <BrushColorControl brush={brush} onBrushChange={onBrushChange} />
@@ -284,6 +235,59 @@ export function FullscreenDock({
           </div>
         </div>
       </section>
+
+      {/* Primary camera-style bottom bar: Left = Rear/Front, Center = Start/Stop Camera, Right = Mode */}
+      <div className="dock-camera-bar" role="group" aria-label="Primary camera controls">
+        <button
+          type="button"
+          className="dock-icon-btn"
+          data-testid="dock-flip-camera"
+          onClick={onFlipFacing}
+          disabled={cameraStatus !== 'active'}
+          aria-label={
+            facingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'
+          }
+          title={facingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'}
+        >
+          <RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className={`dock-shutter-btn${isCameraRunning ? ' is-live' : ''}`}
+          data-testid="dock-camera-toggle"
+          onClick={isCameraRunning ? onStopCamera : onStartCamera}
+          aria-label={isCameraRunning ? 'Stop Camera' : 'Start Camera'}
+          aria-pressed={isCameraRunning}
+          title={isCameraRunning ? 'Stop Camera' : 'Start Camera'}
+        >
+          {isCameraRunning ? (
+            <VideoOff size={22} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Video size={22} strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          className={`dock-icon-btn${mode === 'shape' ? ' is-shape' : ''}`}
+          data-testid="dock-mode-toggle"
+          onClick={() => onModeChange(mode === 'draw' ? 'shape' : 'draw')}
+          aria-label={
+            mode === 'draw'
+              ? 'Drawing mode: Draw. Click to switch to Shape'
+              : 'Drawing mode: Shape. Click to switch to Draw'
+          }
+          aria-pressed={mode === 'shape'}
+          title={mode === 'draw' ? 'Draw mode (click for Shape)' : 'Shape mode (click for Draw)'}
+        >
+          {mode === 'shape' ? (
+            <Shapes size={20} strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <Pencil size={20} strokeWidth={1.5} aria-hidden="true" />
+          )}
+        </button>
+      </div>
     </div>
   );
 }

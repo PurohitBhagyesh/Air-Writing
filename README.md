@@ -15,7 +15,7 @@
 - **Dual-Hand Studio Tracking**: Tracks up to two hands concurrently (`Hand 1` and `Hand 2`) with spatial channel matching (`matchHandsToChannels`), independent One Euro fingertip smoothing, and independent pinch hysteresis so both hands can draw simultaneously without cross-wiring.
 - **Two Studio Modes (`Draw` & `Shape`)**:
   - **Draw Mode**: Smooth, corner-preserving air handwriting and freehand drawing (`refineFreehandPoints` trims pinch-release tail hooks and smooths curves without rounding sharp corners).
-  - **Shape Mode**: Draws a rough freehand stroke and automatically snaps recognizable geometric shapes (**Line**, **Circle**, **Ellipse**, **Triangle**, **Rectangle**, **Square**) on release in aspect-ratio-corrected space (`src/drawing/shapeRecognizer.ts`).
+  - **Shape Mode**: Strictly geometric — rough freehand strokes snap on release to clean geometric shapes (**Line**, **Arrow**, **Circle**, **Ellipse**, **Triangle**, **Rectangle**, **Square**, **Diamond**, **Pentagon**, **Hexagon**, and **Star**) in aspect-ratio-corrected space (`src/drawing/shapeRecognizer.ts`).
 - **Steady Pinch & Alignment**:
   - **One Euro Filter** (`src/tracking/smoothing.ts`) reduces hover jitter while keeping fast writing responsive, and resets on tracking loss so reacquiring a hand never draws a stray line.
   - **Normalized Pinch Hysteresis** (`src/tracking/pinchDetector.ts`) normalizes thumb-to-index distance by palm size (aspect-ratio corrected) with separate start (`0.34`) and release (`0.48`) thresholds.
@@ -26,7 +26,7 @@
   - **Mobile Studio Ergonomics**: Switches to a portrait `4:5` viewfinder below `720px`, enlarges coarse touch targets (`>= 40px`), caps Retina DPR (`1.5x` on coarse pointers), respects safe-area insets, and provides a **Front / Rear** camera flip toggle (automatically disabling mirroring for the rear camera).
 - **Exports, Overlays & Fullscreen Studio**:
   - Viewfinder toggles (**Grid**, **Skeleton**, **Dim**, **Mirror**), multi-camera **device selector**, **Snapshot** (composite video + strokes), **Copy PNG** (clipboard), and **Download PNG** (transparent artwork only).
-  - **Fullscreen Mode with Bottom Options Slider**: Expands the camera stage to fill the screen (with automatic CSS full-viewport fallback on iOS Safari) and includes a collapsible bottom **Options** drawer containing Camera, Mode (`Draw` / `Shape`), Ink, Size slider, Viewfinder toggles, Undo/Redo/Clear, Snapshot, and Download PNG.
+  - **Fullscreen Mode with 3-Symbol Camera Bar & Collapsible Options Slider**: Expands the camera stage to fill the screen (with automatic CSS full-viewport fallback on iOS Safari). A persistent centered bottom camera bar keeps **Flip Camera** (left), **Start / Stop Camera** shutter (center), and **Draw / Shape** mode toggle (right) always within thumb reach, with a slide-up/down **Options** drawer above it containing Ink, Size slider, Grid/Skeleton/Dim/Mirror toggles, Undo/Redo/Clear, Snapshot, and Download PNG.
 - **Accessible & Resilient**: Keyboard-accessible controls, ARIA live status updates, automatic stroke termination on tab hide (`visibilitychange`), and recovery guidance for permission denied, no camera detected, busy camera, or unexpected disconnect.
 
 ---
@@ -61,7 +61,7 @@ npm run preview
 
 - **Pinch to draw. Release to move.** — Pinch thumb tip and index fingertip together to paint; release to lift the brush.
 - **Ink & Size** — Pick a preset color swatch, open the custom `+` color picker, and adjust brush size (`4px`–`32px`). Existing strokes preserve their original color and size.
-- **Viewfinder Bar** — Switch between **Draw** and **Shape** modes, toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), select cameras when multiple inputs are connected, take a **Snapshot**, or enter **Fullscreen** (with the slide-up/down bottom **Options** dock).
+- **Viewfinder Bar & Fullscreen Dock** — Switch between **Draw** and **Shape** modes, toggle **Grid**, **Skeleton**, **Dim**, **Mirror**, **Front / Rear** (mobile), select cameras when multiple inputs are connected, take a **Snapshot**, or enter **Fullscreen** for the centered 3-symbol camera bar (**Flip** / **Camera Shutter** / **Mode**) and collapsible **Options** slider.
 - **Keyboard Shortcuts**:
   - `Cmd/Ctrl + Z` — Undo Last Stroke
   - `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y` — Redo

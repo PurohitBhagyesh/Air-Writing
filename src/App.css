@@ -340,9 +340,14 @@
   box-shadow: none;
 }
 
-/* Keep status pill clear of the bottom options dock in fullscreen */
+/* Keep status pill clear of the bottom options dock and camera bar in fullscreen */
 .fullscreen-host.is-fullscreen .stage-status-pill {
-  inset-block-end: 112px;
+  inset-block-end: 196px;
+  transition: inset-block-end 200ms var(--ease-out);
+}
+
+.fullscreen-host.is-fullscreen:has(.fullscreen-dock.is-collapsed) .stage-status-pill {
+  inset-block-end: 132px;
 }
 
 .fullscreen-dock {
@@ -354,15 +359,6 @@
   flex-direction: column;
   align-items: center;
   pointer-events: none;
-  transition: transform 240ms var(--ease-out);
-}
-
-.fullscreen-dock.is-open {
-  transform: translateY(0);
-}
-
-.fullscreen-dock.is-collapsed {
-  transform: translateY(calc(100% - 36px));
 }
 
 .dock-handle-row {
@@ -404,8 +400,22 @@
   inline-size: 100%;
   background-color: var(--mint-paper);
   border-block-start: 1px solid var(--border-strong);
-  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
-  box-shadow: 0 -8px 24px rgba(7, 43, 44, 0.18);
+  padding: 10px 16px;
+  max-block-size: 140px;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    max-block-size 220ms var(--ease-out),
+    padding-block 220ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+.fullscreen-dock.is-collapsed .dock-drawer {
+  max-block-size: 0;
+  padding-block: 0;
+  border-block-start-width: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .dock-slider-track {
@@ -419,17 +429,106 @@
   padding-block-end: 2px;
 }
 
-.dock-slider-track .mode-switch {
-  flex: 0 0 auto;
-  display: inline-flex;
-  inline-size: auto;
-}
-
 .dock-group {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.dock-camera-bar {
+  pointer-events: auto;
+  inline-size: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 10px max(24px, calc(50% - 156px)) calc(12px + env(safe-area-inset-bottom));
+  background-color: var(--mint-paper);
+  border-block-start: 1px solid var(--border-strong);
+  box-shadow: 0 -6px 20px rgba(7, 43, 44, 0.14);
+}
+
+.dock-icon-btn {
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--mint-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.dock-icon-btn:first-child {
+  justify-self: start;
+}
+
+.dock-icon-btn:last-child {
+  justify-self: end;
+}
+
+.dock-icon-btn:hover:not(:disabled) {
+  background-color: var(--mint-canvas);
+  border-color: var(--teal-brand);
+}
+
+.dock-icon-btn[aria-pressed='true'] {
+  background-color: var(--teal-deep);
+  color: var(--mint-paper);
+  border-color: var(--teal-deep);
+}
+
+.dock-shutter-btn {
+  justify-self: center;
+  inline-size: 54px;
+  block-size: 54px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--teal-brand);
+  color: var(--mint-paper);
+  border: 3px solid var(--mint-paper);
+  box-shadow:
+    0 0 0 2px var(--teal-brand),
+    0 4px 12px rgba(7, 43, 44, 0.22);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.dock-shutter-btn:hover:not(:disabled) {
+  background-color: var(--teal-action);
+}
+
+.dock-shutter-btn.is-live,
+.dock-shutter-btn[aria-pressed='true'] {
+  background-color: var(--status-error);
+  box-shadow:
+    0 0 0 2px var(--status-error),
+    0 4px 12px rgba(190, 18, 60, 0.24);
+}
+
+.dock-shutter-btn.is-live:hover:not(:disabled),
+.dock-shutter-btn[aria-pressed='true']:hover:not(:disabled) {
+  background-color: #9f1239;
+}
+
+.dock-icon-btn:disabled,
+.dock-shutter-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .viewfinder-bar {
@@ -1150,7 +1249,10 @@
   .color-swatch,
   .btn,
   .camera-video,
-  .fullscreen-dock {
+  .dock-drawer,
+  .dock-icon-btn,
+  .dock-shutter-btn,
+  .stage-status-pill {
     transition: none;
   }
 }

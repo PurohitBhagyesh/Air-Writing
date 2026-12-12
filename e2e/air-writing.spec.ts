@@ -858,6 +858,13 @@ test.describe('Air Writing End-to-End Demo', () => {
     await expect(dock).toBeVisible();
     await expect(dock).toHaveClass(/is-open/);
 
+    const flipBtn = dock.getByTestId('dock-flip-camera');
+    const camBtn = dock.getByTestId('dock-camera-toggle');
+    const modeBtn = dock.getByTestId('dock-mode-toggle');
+    await expect(flipBtn).toBeVisible();
+    await expect(camBtn).toBeVisible();
+    await expect(modeBtn).toBeVisible();
+
     // Fullscreen stage expands to full viewport width
     const stageSize = await page.evaluate(() => {
       const rect = document.querySelector('.preview-stage')?.getBoundingClientRect();
@@ -865,24 +872,61 @@ test.describe('Air Writing End-to-End Demo', () => {
     });
     expect(stageSize.width).toBeGreaterThanOrEqual(stageSize.innerWidth - 2);
 
-    // Slide options drawer down (collapse) and back up (expand)
+    // Slide options drawer down (collapse) — 3-symbol camera bar remains visible
     const hideBtn = page.getByRole('button', { name: 'Hide options' });
     await expect(hideBtn).toHaveAttribute('aria-expanded', 'true');
     await hideBtn.click();
     await expect(dock).toHaveClass(/is-collapsed/);
+    await expect(flipBtn).toBeVisible();
+    await expect(camBtn).toBeVisible();
+    await expect(modeBtn).toBeVisible();
 
+    // Expand options drawer back up
     const showBtn = page.getByRole('button', { name: 'Options' });
     await expect(showBtn).toHaveAttribute('aria-expanded', 'false');
     await showBtn.click();
     await expect(dock).toHaveClass(/is-open/);
 
-    // Toggle Shape mode from inside the fullscreen bottom options slider
-    const fsShapeBtn = dock.getByRole('button', { name: 'Shape' });
-    await fsShapeBtn.click();
-    await expect(fsShapeBtn).toHaveAttribute('aria-pressed', 'true');
+    // Toggle Shape mode from the right icon-only button
+    await modeBtn.click();
+    await expect(modeBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Toggle camera from the center icon-only button
+    await camBtn.click();
+    await expect(camBtn).toHaveAttribute('aria-label', 'Stop Camera');
+    await camBtn.click();
+    await expect(camBtn).toHaveAttribute('aria-label', 'Start Camera');
 
     // Exit fullscreen cleanly
     await dock.getByRole('button', { name: 'Exit fullscreen' }).click();
     await expect(dock).toBeHidden();
+  });
+
+  test('centers the 3-symbol camera bar without overflow on mobile fullscreen', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+
+    await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+    const dock = page.getByTestId('fullscreen-dock');
+    await expect(dock).toBeVisible();
+
+    const flipBox = await dock.getByTestId('dock-flip-camera').boundingBox();
+    const camBox = await dock.getByTestId('dock-camera-toggle').boundingBox();
+    const modeBox = await dock.getByTestId('dock-mode-toggle').boundingBox();
+
+    expect(flipBox).not.toBeNull();
+    expect(camBox).not.toBeNull();
+    expect(modeBox).not.toBeNull();
+
+    if (flipBox && camBox && modeBox) {
+      expect(flipBox.x).toBeGreaterThanOrEqual(0);
+      expect(flipBox.x + flipBox.width).toBeLessThan(camBox.x);
+      expect(camBox.x + camBox.width).toBeLessThan(modeBox.x);
+      expect(modeBox.x + modeBox.width).toBeLessThanOrEqual(390);
+      const camCenterX = camBox.x + camBox.width / 2;
+      expect(Math.abs(camCenterX - 195)).toBeLessThanOrEqual(4);
+    }
   });
 });

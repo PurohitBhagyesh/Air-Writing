@@ -338,10 +338,35 @@
   background-color: var(--teal-deep);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.fullscreen-host.is-fullscreen .split-workspace {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  border-block-end: 0;
+}
+
+.fullscreen-host.is-fullscreen .split-workspace.is-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.fullscreen-host.is-fullscreen .local-stage-pane,
+.fullscreen-host.is-fullscreen .stage-column {
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.fullscreen-host.is-fullscreen .viewfinder-bar {
+  display: none;
 }
 
 .fullscreen-host:fullscreen .preview-stage,
-.fullscreen-host.is-pseudo-fullscreen .preview-stage {
+.fullscreen-host.is-pseudo-fullscreen .preview-stage,
+.fullscreen-host.is-fullscreen .split-workspace.is-split .local-stage-pane .preview-stage {
   flex: 1 1 auto;
   inline-size: 100%;
   block-size: 100%;
@@ -351,6 +376,38 @@
   border-radius: 0;
   border: 0;
   box-shadow: none;
+}
+
+.fullscreen-host.is-fullscreen .share-panel {
+  block-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.fullscreen-host.is-fullscreen .share-panel .friend-board-section {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.fullscreen-host.is-fullscreen .share-panel .friend-stage {
+  flex: 1 1 200px;
+  aspect-ratio: auto;
+  min-block-size: 160px;
+  max-block-size: 52dvh;
+}
+
+.fullscreen-host.is-fullscreen .share-panel .share-chat-box {
+  flex: 1 1 160px;
+  min-block-size: 130px;
+  max-block-size: 36dvh;
+}
+
+@media (min-width: 960px) {
+  .fullscreen-host.is-fullscreen.is-share-active .fullscreen-dock {
+    inline-size: 50%;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
 }
 
 /* Keep status pill clear of the bottom options dock and camera bar in fullscreen */
@@ -384,6 +441,7 @@
 }
 
 .dock-handle,
+.dock-share-pill,
 .dock-exit-pill {
   display: inline-flex;
   align-items: center;
@@ -405,8 +463,15 @@
 }
 
 .dock-handle:hover,
+.dock-share-pill:hover,
 .dock-exit-pill:hover {
   background-color: var(--mint-raised);
+}
+
+.dock-share-pill.is-active {
+  background-color: var(--teal-deep);
+  border-color: var(--teal-deep);
+  color: var(--mint-paper);
 }
 
 .dock-drawer {
@@ -1833,6 +1898,56 @@
 
   .is-mobile-hidden {
     display: none !important;
+  }
+
+  .fullscreen-host.is-fullscreen .split-workspace.is-split {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    min-block-size: 0;
+  }
+
+  .fullscreen-host.is-fullscreen .split-workspace.is-split .share-panel {
+    order: -1;
+    flex: 0 0 auto;
+    block-size: auto;
+    max-block-size: 42dvh;
+    border-inline-start: 0;
+    border-block-start: 0;
+    border-block-end: 1px solid var(--border-strong);
+    overflow-y: auto;
+  }
+
+  .fullscreen-host.is-fullscreen .split-workspace.is-split:has(.local-stage-pane.is-mobile-hidden) .share-panel {
+    flex: 1 1 auto;
+    block-size: 100%;
+    max-block-size: none;
+    padding-block-end: 148px;
+  }
+
+  .fullscreen-host.is-fullscreen .split-workspace.is-split:not(:has(.local-stage-pane.is-mobile-hidden)) .share-chat-box {
+    display: none;
+  }
+
+  .fullscreen-host.is-fullscreen .split-workspace.is-split .friend-stage {
+    aspect-ratio: 16 / 9;
+    flex: 0 0 auto;
+    min-block-size: 132px;
+    max-block-size: 22dvh;
+  }
+
+  .fullscreen-host.is-fullscreen .split-workspace.is-split .local-stage-pane {
+    flex: 1 1 auto;
+    block-size: auto;
+    min-block-size: 0;
+  }
+
+  .fullscreen-host.is-fullscreen .split-workspace.is-split .stage-overlay-centered {
+    padding: 12px 12px 168px;
+  }
+
+  .fullscreen-host.is-fullscreen:has(.fullscreen-dock.is-collapsed) .split-workspace.is-split .stage-overlay-centered {
+    padding: 12px 12px 104px;
   }
 }
 

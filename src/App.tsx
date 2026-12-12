@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RemoteCursorPayload } from './collab/types';
+import { FullscreenDock } from './components/FullscreenDock';
 import { PreviewStage } from './components/PreviewStage';
 import { ShareRoomPanel } from './components/ShareRoomPanel';
 import { Toolbar } from './components/Toolbar';
@@ -107,12 +108,21 @@ export function App() {
       syncCanvasResolution();
     });
     return () => cancelAnimationFrame(id);
-  }, [shareRoom.isShareOpen, shareMobileView, syncCanvasResolution]);
+  }, [isFullscreen, shareRoom.isShareOpen, shareMobileView, syncCanvasResolution]);
 
   const hand1Badge = getHandChannelBadge(cameraStatus, trackingUiStatus.hand1Mode);
   const hand2Badge = getHandChannelBadge(cameraStatus, trackingUiStatus.hand2Mode);
   const hideLocalStageOnMobile =
     shareRoom.isShareOpen && shareMobileView !== 'split';
+
+  const fullscreenHostClasses = [
+    'fullscreen-host',
+    isFullscreen ? 'is-fullscreen' : '',
+    isPseudoFullscreen ? 'is-pseudo-fullscreen' : '',
+    shareRoom.isShareOpen ? 'is-share-active' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="app-shell">
@@ -148,36 +158,103 @@ export function App() {
         />
 
         <div className={`stage-grid ${shareRoom.isShareOpen ? 'is-split' : ''}`}>
-          <div
-            className={`split-workspace ${shareRoom.isShareOpen ? 'is-split' : ''}`}
-          >
-            <div className={`local-stage-pane ${hideLocalStageOnMobile ? 'is-mobile-hidden' : ''}`}>
-              <PreviewStage
-                fullscreenHostRef={fullscreenHostRef}
-                stageRef={stageRef}
-                videoRef={videoRef}
-                artworkCanvasRef={artworkCanvasRef}
-                cursorCanvasRef={cursorCanvasRef}
+          <div className={fullscreenHostClasses} ref={fullscreenHostRef}>
+            <div
+              className={`split-workspace ${shareRoom.isShareOpen ? 'is-split' : ''}`}
+            >
+              <div className={`local-stage-pane ${hideLocalStageOnMobile ? 'is-mobile-hidden' : ''}`}>
+                <PreviewStage
+                  stageRef={stageRef}
+                  videoRef={videoRef}
+                  artworkCanvasRef={artworkCanvasRef}
+                  cursorCanvasRef={cursorCanvasRef}
+                  cameraStatus={cameraStatus}
+                  cameraError={cameraError}
+                  cameras={cameras}
+                  selectedDeviceId={selectedDeviceId}
+                  facingMode={facingMode}
+                  mode={mode}
+                  trackingUiStatus={trackingUiStatus}
+                  studio={studio}
+                  hasArtwork={hasArtwork}
+                  isFullscreen={isFullscreen}
+                  onToggleFullscreen={toggleFullscreen}
+                  onStartCamera={startCamera}
+                  onSwitchCamera={switchCamera}
+                  onFlipFacing={flipCameraFacing}
+                  onModeChange={setMode}
+                  onStudioChange={setStudio}
+                  onSaveSnapshot={saveSnapshot}
+                />
+              </div>
+
+              {shareRoom.isShareOpen && (
+                <ShareRoomPanel
+                  roomCode={shareRoom.roomCode}
+                  joinCodeInput={shareRoom.joinCodeInput}
+                  onJoinCodeChange={shareRoom.setJoinCodeInput}
+                  role={shareRoom.role}
+                  status={shareRoom.status}
+                  statusMessage={shareRoom.statusMessage}
+                  participantCount={shareRoom.participantCount}
+                  localName={shareRoom.localName}
+                  onLocalNameChange={shareRoom.setLocalName}
+                  peerName={shareRoom.peerName}
+                  shareMode={shareRoom.shareMode}
+                  onShareModeChange={shareRoom.setShareMode}
+                  qrDataUrl={shareRoom.qrDataUrl}
+                  inviteUrl={shareRoom.inviteUrl}
+                  remoteCanvas={shareRoom.remoteCanvas}
+                  chatMessages={shareRoom.chatMessages}
+                  unreadChatCount={shareRoom.unreadChatCount}
+                  onClearUnreadChat={shareRoom.clearUnreadChat}
+                  reactions={shareRoom.reactions}
+                  faceEnabled={shareRoom.faceEnabled}
+                  remoteFaceEnabled={shareRoom.remoteFaceEnabled}
+                  remoteMirrored={shareRoom.remoteMirrored}
+                  remoteHasVideoTrack={shareRoom.remoteHasVideoTrack}
+                  micEnabled={shareRoom.micEnabled}
+                  isMicMuted={shareRoom.isMicMuted}
+                  isSpeakerMuted={shareRoom.isSpeakerMuted}
+                  remoteMicEnabled={shareRoom.remoteMicEnabled}
+                  micError={shareRoom.micError}
+                  promptWord={shareRoom.promptWord}
+                  timerRemainingSec={shareRoom.timerRemainingSec}
+                  attachRemoteVideoEl={shareRoom.attachRemoteVideoEl}
+                  onCreateRoom={shareRoom.createRoom}
+                  onJoinRoom={shareRoom.joinRoom}
+                  onLeaveRoom={shareRoom.leaveRoom}
+                  onClosePanel={() => shareRoom.setIsShareOpen(false)}
+                  onSendChat={shareRoom.sendChatMessage}
+                  onShowDrawing={shareRoom.sendShowDrawing}
+                  onSendReaction={shareRoom.sendReaction}
+                  onToggleFaceShare={shareRoom.toggleFaceShare}
+                  onToggleMic={shareRoom.toggleMic}
+                  onToggleSpeakerMute={shareRoom.toggleSpeakerMute}
+                  onCyclePrompt={shareRoom.cyclePrompt}
+                  onStartTimer={shareRoom.startTimer}
+                  mobileView={shareMobileView}
+                  onMobileViewChange={setShareMobileView}
+                />
+              )}
+            </div>
+
+            {isFullscreen && (
+              <FullscreenDock
+                isOpen={isFullscreenOptionsOpen}
+                onToggleOpen={setIsFullscreenOptionsOpen}
+                isShareOpen={shareRoom.isShareOpen}
+                roomParticipantCount={shareRoom.participantCount}
+                onToggleShare={() => shareRoom.setIsShareOpen((prev) => !prev)}
                 cameraStatus={cameraStatus}
-                cameraError={cameraError}
-                cameras={cameras}
-                selectedDeviceId={selectedDeviceId}
                 facingMode={facingMode}
                 brush={brush}
                 mode={mode}
-                trackingUiStatus={trackingUiStatus}
                 studio={studio}
                 hasArtwork={hasArtwork}
                 canRedo={canRedo}
-                isFullscreen={isFullscreen}
-                isPseudoFullscreen={isPseudoFullscreen}
-                isFullscreenOptionsOpen={isFullscreenOptionsOpen}
-                onToggleFullscreenOptions={setIsFullscreenOptionsOpen}
-                onToggleFullscreen={toggleFullscreen}
-                onExitFullscreen={exitFullscreen}
                 onStartCamera={startCamera}
                 onStopCamera={stopCamera}
-                onSwitchCamera={switchCamera}
                 onFlipFacing={flipCameraFacing}
                 onBrushChange={setBrush}
                 onModeChange={setMode}
@@ -187,56 +264,7 @@ export function App() {
                 onClear={clearCanvas}
                 onDownloadPng={downloadPng}
                 onSaveSnapshot={saveSnapshot}
-              />
-            </div>
-
-            {shareRoom.isShareOpen && (
-              <ShareRoomPanel
-                roomCode={shareRoom.roomCode}
-                joinCodeInput={shareRoom.joinCodeInput}
-                onJoinCodeChange={shareRoom.setJoinCodeInput}
-                role={shareRoom.role}
-                status={shareRoom.status}
-                statusMessage={shareRoom.statusMessage}
-                participantCount={shareRoom.participantCount}
-                localName={shareRoom.localName}
-                onLocalNameChange={shareRoom.setLocalName}
-                peerName={shareRoom.peerName}
-                shareMode={shareRoom.shareMode}
-                onShareModeChange={shareRoom.setShareMode}
-                qrDataUrl={shareRoom.qrDataUrl}
-                inviteUrl={shareRoom.inviteUrl}
-                remoteCanvas={shareRoom.remoteCanvas}
-                chatMessages={shareRoom.chatMessages}
-                unreadChatCount={shareRoom.unreadChatCount}
-                onClearUnreadChat={shareRoom.clearUnreadChat}
-                reactions={shareRoom.reactions}
-                faceEnabled={shareRoom.faceEnabled}
-                remoteFaceEnabled={shareRoom.remoteFaceEnabled}
-                remoteMirrored={shareRoom.remoteMirrored}
-                remoteHasVideoTrack={shareRoom.remoteHasVideoTrack}
-                micEnabled={shareRoom.micEnabled}
-                isMicMuted={shareRoom.isMicMuted}
-                isSpeakerMuted={shareRoom.isSpeakerMuted}
-                remoteMicEnabled={shareRoom.remoteMicEnabled}
-                micError={shareRoom.micError}
-                promptWord={shareRoom.promptWord}
-                timerRemainingSec={shareRoom.timerRemainingSec}
-                attachRemoteVideoEl={shareRoom.attachRemoteVideoEl}
-                onCreateRoom={shareRoom.createRoom}
-                onJoinRoom={shareRoom.joinRoom}
-                onLeaveRoom={shareRoom.leaveRoom}
-                onClosePanel={() => shareRoom.setIsShareOpen(false)}
-                onSendChat={shareRoom.sendChatMessage}
-                onShowDrawing={shareRoom.sendShowDrawing}
-                onSendReaction={shareRoom.sendReaction}
-                onToggleFaceShare={shareRoom.toggleFaceShare}
-                onToggleMic={shareRoom.toggleMic}
-                onToggleSpeakerMute={shareRoom.toggleSpeakerMute}
-                onCyclePrompt={shareRoom.cyclePrompt}
-                onStartTimer={shareRoom.startTimer}
-                mobileView={shareMobileView}
-                onMobileViewChange={setShareMobileView}
+                onExitFullscreen={exitFullscreen}
               />
             )}
           </div>

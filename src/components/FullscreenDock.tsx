@@ -11,6 +11,7 @@ import {
   Redo2,
   RefreshCw,
   Shapes,
+  Share2,
   SunMedium,
   Trash2,
   Undo2,
@@ -29,6 +30,9 @@ import { BrushColorControl } from './BrushColorControl';
 export interface FullscreenDockProps {
   isOpen: boolean;
   onToggleOpen: (open: boolean) => void;
+  isShareOpen: boolean;
+  roomParticipantCount: number;
+  onToggleShare: () => void;
   cameraStatus: CameraStatus;
   facingMode: 'user' | 'environment';
   brush: BrushSettings;
@@ -53,6 +57,9 @@ export interface FullscreenDockProps {
 export function FullscreenDock({
   isOpen,
   onToggleOpen,
+  isShareOpen,
+  roomParticipantCount,
+  onToggleShare,
   cameraStatus,
   facingMode,
   brush,
@@ -96,6 +103,17 @@ export function FullscreenDock({
             <ChevronUp size={16} strokeWidth={1.5} aria-hidden="true" />
           )}
           <span>{isOpen ? 'Hide options' : 'Options'}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`dock-share-pill${isShareOpen ? ' is-active' : ''}`}
+          aria-pressed={isShareOpen}
+          onClick={onToggleShare}
+          data-testid="dock-share-toggle"
+        >
+          <Share2 size={15} strokeWidth={1.5} aria-hidden="true" />
+          <span>{roomParticipantCount > 0 ? `Share ${roomParticipantCount}/2` : 'Share'}</span>
         </button>
 
         <button

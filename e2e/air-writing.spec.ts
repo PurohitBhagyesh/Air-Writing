@@ -1055,4 +1055,65 @@ test.describe('Air Writing End-to-End Demo', () => {
 
     await context.close();
   });
+
+  test('supports Fullscreen Split mode on desktop and phone without hiding Share Canvas', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.goto('/');
+
+    // Open Share Canvas and enter Fullscreen
+    await page.getByTestId('share-canvas-toggle').click();
+    await page.getByTestId('create-room-btn').click();
+    await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+
+    const dock = page.getByTestId('fullscreen-dock');
+    const sharePanel = page.getByTestId('share-room-panel');
+    await expect(dock).toBeVisible();
+    await expect(sharePanel).toBeVisible();
+
+    // On desktop fullscreen split: left half = local stage + dock, right half = share panel (unobstructed chat input)
+    const desktopMetrics = await page.evaluate(() => {
+      const local = document.querySelector('.local-stage-pane')?.getBoundingClientRect();
+      const share = document.querySelector('.share-panel')?.getBoundingClientRect();
+      const dockBox = document.querySelector('[data-testid="fullscreen-dock"]')?.getBoundingClientRect();
+      const chatInput = document.querySelector('[data-testid="room-chat-input"]')?.getBoundingClientRect();
+      return {
+        localW: local?.width ?? 0,
+        shareX: share?.x ?? 0,
+        shareW: share?.width ?? 0,
+        dockRight: (dockBox?.x ?? 0) + (dockBox?.width ?? 0),
+        chatInputBottom: (chatInput?.y ?? 0) + (chatInput?.height ?? 0),
+        innerHeight: window.innerHeight,
+      };
+    });
+
+    expect(desktopMetrics.localW).toBeGreaterThanOrEqual(660);
+    expect(desktopMetrics.shareW).toBeGreaterThanOrEqual(660);
+    expect(desktopMetrics.dockRight).toBeLessThanOrEqual(desktopMetrics.shareX + 2);
+    expect(desktopMetrics.chatInputBottom).toBeLessThanOrEqual(desktopMetrics.innerHeight);
+
+    // Toggle Share off/on directly from FullscreenDock Share pill
+    await dock.getByTestId('dock-share-toggle').click();
+    await expect(sharePanel).toBeHidden();
+    await dock.getByTestId('dock-share-toggle').click();
+    await expect(sharePanel).toBeVisible();
+
+    // Mobile Fullscreen Split places Share Panel above Local Camera Stage + bottom 3-symbol bar
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileMetrics = await page.evaluate(() => {
+      const share = document.querySelector('.share-panel')?.getBoundingClientRect();
+      const local = document.querySelector('.local-stage-pane')?.getBoundingClientRect();
+      const camBtn = document.querySelector('[data-testid="dock-camera-toggle"]')?.getBoundingClientRect();
+      return {
+        shareBottom: (share?.y ?? 0) + (share?.height ?? 0),
+        localTop: local?.y ?? 0,
+        camBtnWidth: camBtn?.width ?? 0,
+        camBtnCenterX: (camBtn?.x ?? 0) + (camBtn?.width ?? 0) / 2,
+      };
+    });
+
+    expect(mobileMetrics.shareBottom).toBeLessThanOrEqual(mobileMetrics.localTop + 2);
+    expect(Math.abs(mobileMetrics.camBtnCenterX - 195)).toBeLessThanOrEqual(4);
+  });
 });

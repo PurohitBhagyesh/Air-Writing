@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useId, type RefObject } from 'react';
 import type {
-  BrushSettings,
   CameraDeviceOption,
   CameraErrorInfo,
   CameraStatus,
@@ -20,10 +19,8 @@ import type {
   StudioSettings,
   TrackingUiStatus,
 } from '../tracking/types';
-import { FullscreenDock } from './FullscreenDock';
 
 export interface PreviewStageProps {
-  fullscreenHostRef: RefObject<HTMLDivElement | null>;
   stageRef: RefObject<HTMLDivElement | null>;
   videoRef: RefObject<HTMLVideoElement | null>;
   artworkCanvasRef: RefObject<HTMLCanvasElement | null>;
@@ -33,34 +30,21 @@ export interface PreviewStageProps {
   cameras: readonly CameraDeviceOption[];
   selectedDeviceId: string;
   facingMode: 'user' | 'environment';
-  brush: BrushSettings;
   mode: DrawingMode;
   trackingUiStatus: TrackingUiStatus;
   studio: StudioSettings;
   hasArtwork: boolean;
-  canRedo: boolean;
   isFullscreen: boolean;
-  isPseudoFullscreen: boolean;
-  isFullscreenOptionsOpen: boolean;
-  onToggleFullscreenOptions: (open: boolean) => void;
   onToggleFullscreen: () => void;
-  onExitFullscreen: () => void;
   onStartCamera: () => void;
-  onStopCamera: () => void;
   onSwitchCamera: (deviceId: string) => void;
   onFlipFacing: () => void;
-  onBrushChange: (next: BrushSettings) => void;
   onModeChange: (next: DrawingMode) => void;
   onStudioChange: (next: StudioSettings) => void;
-  onUndo: () => void;
-  onRedo: () => void;
-  onClear: () => void;
-  onDownloadPng: () => void;
   onSaveSnapshot: () => void;
 }
 
 export function PreviewStage({
-  fullscreenHostRef,
   stageRef,
   videoRef,
   artworkCanvasRef,
@@ -70,29 +54,17 @@ export function PreviewStage({
   cameras,
   selectedDeviceId,
   facingMode,
-  brush,
   mode,
   trackingUiStatus,
   studio,
   hasArtwork,
-  canRedo,
   isFullscreen,
-  isPseudoFullscreen,
-  isFullscreenOptionsOpen,
-  onToggleFullscreenOptions,
   onToggleFullscreen,
-  onExitFullscreen,
   onStartCamera,
-  onStopCamera,
   onSwitchCamera,
   onFlipFacing,
-  onBrushChange,
   onModeChange,
   onStudioChange,
-  onUndo,
-  onRedo,
-  onClear,
-  onDownloadPng,
   onSaveSnapshot,
 }: PreviewStageProps) {
   const cameraSelectId = useId();
@@ -110,18 +82,9 @@ export function PreviewStage({
     .filter(Boolean)
     .join(' ');
 
-  const hostClasses = [
-    'fullscreen-host',
-    isFullscreen ? 'is-fullscreen' : '',
-    isPseudoFullscreen ? 'is-pseudo-fullscreen' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
     <div className="stage-column">
-      <div className={hostClasses} ref={fullscreenHostRef}>
-        <div className="preview-stage" ref={stageRef}>
+      <div className="preview-stage" ref={stageRef}>
       <video
         ref={videoRef}
         className={videoClasses}
@@ -222,33 +185,6 @@ export function PreviewStage({
           No hand detected — hold one or both hands in view of the camera
         </div>
       )}
-        </div>
-
-        {isFullscreen && (
-          <FullscreenDock
-            isOpen={isFullscreenOptionsOpen}
-            onToggleOpen={onToggleFullscreenOptions}
-            cameraStatus={cameraStatus}
-            facingMode={facingMode}
-            brush={brush}
-            mode={mode}
-            studio={studio}
-            hasArtwork={hasArtwork}
-            canRedo={canRedo}
-            onStartCamera={onStartCamera}
-            onStopCamera={onStopCamera}
-            onFlipFacing={onFlipFacing}
-            onBrushChange={onBrushChange}
-            onModeChange={onModeChange}
-            onStudioChange={onStudioChange}
-            onUndo={onUndo}
-            onRedo={onRedo}
-            onClear={onClear}
-            onDownloadPng={onDownloadPng}
-            onSaveSnapshot={onSaveSnapshot}
-            onExitFullscreen={onExitFullscreen}
-          />
-        )}
       </div>
 
       <div className="viewfinder-bar" role="group" aria-label="Studio mode and viewfinder options">

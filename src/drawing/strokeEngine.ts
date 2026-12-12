@@ -1,5 +1,6 @@
 import type {
   BrushSettings,
+  DrawingMode,
   HandChannelId,
   HandCursorSnapshot,
   Point,
@@ -7,6 +8,7 @@ import type {
   StudioSettings,
   TrackingSnapshot,
 } from '../tracking/types';
+import { recognizeGeometricShape, refineFreehandPoints } from './shapeRecognizer';
 
 export interface StrokeEngineState {
   strokes: Stroke[];
@@ -15,7 +17,7 @@ export interface StrokeEngineState {
 }
 
 const REFERENCE_DIMENSION = 720;
-const MIN_POINT_DISTANCE_SQ = 0.0018 * 0.0018;
+const MIN_POINT_DISTANCE_SQ = 0.0024 * 0.0024;
 
 const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -112,18 +114,51 @@ export function appendStrokePoint(
   };
 }
 
+export interface EndStrokeOptions {
+  mode?: DrawingMode;
+  aspectRatio?: number;
+}
+
 export function endStroke(
   state: StrokeEngineState,
-  handId: HandChannelId = 'hand1'
+  handId: HandChannelId = 'hand1',
+  options?: EndStrokeOptions
 ): StrokeEngineState {
   const currentStroke = state.activeStrokes[handId];
   if (!currentStroke) {
     return state;
   }
 
+  let finalizedStroke = currentStroke;
+  if (currentStroke.points.length >= 2) {
+    if (options?.mode === 'shape') {
+      const recognized = recognizeGeometricShape(
+        currentStroke.points,
+        options.aspectRatio ?? 16 / 9
+      );
+      if (recognized.shapeKind) {
+        finalizedStroke = {
+          ...currentStroke,
+          points: recognized.points,
+          shapeKind: recognized.shapeKind,
+        };
+      } else {
+        finalizedStroke = {
+          ...currentStroke,
+          points: refineFreehandPoints(currentStroke.points),
+        };
+      }
+    } else {
+      finalizedStroke = {
+        ...currentStroke,
+        points: refineFreehandPoints(currentStroke.points),
+      };
+    }
+  }
+
   const committed =
-    currentStroke.points.length > 0
-      ? [...state.strokes, currentStroke]
+    finalizedStroke.points.length > 0
+      ? [...state.strokes, finalizedStroke]
       : state.strokes;
 
   return {
@@ -136,9 +171,12 @@ export function endStroke(
   };
 }
 
-export function endAllActiveStrokes(state: StrokeEngineState): StrokeEngineState {
-  let next = endStroke(state, 'hand1');
-  next = endStroke(next, 'hand2');
+export function endAllActiveStrokes(
+  state: StrokeEngineState,
+  options?: EndStrokeOptions
+): StrokeEngineState {
+  let next = endStroke(state, 'hand1', options);
+  next = endStroke(next, 'hand2', options);
   return next;
 }
 
@@ -225,6 +263,21 @@ export function drawSingleStroke(
     return;
   }
 
+  const isSharpPolygon =
+    stroke.shapeKind === 'triangle' ||
+    stroke.shapeKind === 'rectangle' ||
+    stroke.shapeKind === 'square';
+
+  if (isSharpPolygon) {
+    for (let i = 1; i < points.length - 1; i += 1) {
+      const pt = points[i];
+      ctx.lineTo(pt.x * width, pt.y * height);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    return;
+  }
+
   for (let i = 1; i < points.length - 1; i += 1) {
     const current = points[i];
     const next = points[i + 1];
@@ -235,6 +288,9 @@ export function drawSingleStroke(
 
   const last = points[points.length - 1];
   ctx.lineTo(last.x * width, last.y * height);
+  if (stroke.shapeKind === 'circle' || stroke.shapeKind === 'ellipse') {
+    ctx.closePath();
+  }
   ctx.stroke();
 }
 

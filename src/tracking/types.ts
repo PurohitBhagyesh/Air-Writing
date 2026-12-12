@@ -38,12 +38,23 @@ export interface StudioSettings {
   dimVideo: boolean;
 }
 
+export type DrawingMode = 'draw' | 'shape';
+
+export type ShapeKind =
+  | 'line'
+  | 'circle'
+  | 'ellipse'
+  | 'triangle'
+  | 'rectangle'
+  | 'square';
+
 export interface Stroke {
   id: string;
   color: string;
   size: number;
   points: Point[];
   handId?: HandChannelId;
+  shapeKind?: ShapeKind;
 }
 
 export type CameraStatus = 'idle' | 'starting' | 'active' | 'error';

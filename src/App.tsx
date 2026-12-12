@@ -49,6 +49,8 @@ export function App() {
     selectedDeviceId,
     brush,
     setBrush,
+    mode,
+    setMode,
     studio,
     setStudio,
     strokeCount,
@@ -85,6 +87,9 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <a href="#studio-workspace" className="skip-link visually-hidden">
+        Skip to studio controls
+      </a>
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -109,7 +114,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="workspace">
+      <main id="studio-workspace" className="workspace" tabIndex={-1}>
         <Toolbar
           cameraStatus={cameraStatus}
           brush={brush}
@@ -136,12 +141,14 @@ export function App() {
             cameras={cameras}
             selectedDeviceId={selectedDeviceId}
             facingMode={facingMode}
+            mode={mode}
             trackingUiStatus={trackingUiStatus}
             studio={studio}
             hasArtwork={hasArtwork}
             onStartCamera={startCamera}
             onSwitchCamera={switchCamera}
             onFlipFacing={flipCameraFacing}
+            onModeChange={setMode}
             onStudioChange={setStudio}
             onSaveSnapshot={saveSnapshot}
           />
@@ -169,8 +176,12 @@ export function App() {
                     aria-hidden="true"
                   />
                   <div>
-                    <strong>Drawing</strong>
-                    <span>Pinch thumb and index with one or both hands</span>
+                    <strong>{mode === 'shape' ? 'Shape snap' : 'Drawing'}</strong>
+                    <span>
+                      {mode === 'shape'
+                        ? 'Draw a rough circle, square, triangle, or line and release to snap'
+                        : 'Pinch thumb and index with one or both hands'}
+                    </span>
                   </div>
                 </li>
               </ul>
@@ -193,6 +204,12 @@ export function App() {
             </div>
 
             <div className="guide-card guide-stats">
+              <div className="stat-row">
+                <span className="stat-label">Mode</span>
+                <span className="stat-value" data-testid="active-mode">
+                  {mode === 'shape' ? 'Shape' : 'Draw'}
+                </span>
+              </div>
               <div className="stat-row">
                 <span className="stat-label">Strokes</span>
                 <span className="stat-value" data-testid="stroke-count">

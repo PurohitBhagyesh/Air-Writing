@@ -1,3 +1,17 @@
+.skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: var(--teal-deep);
+  color: var(--mint-canvas);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
 .app-shell {
   min-block-size: 100dvh;
   max-inline-size: 1520px;
@@ -390,6 +404,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background-color: var(--mint-raised);
+  border: 1px solid var(--border-hairline);
+}
+
+.mode-switch .btn-chip {
+  min-block-size: 32px;
+  border-color: transparent;
 }
 
 .viewfinder-bar-label {
@@ -868,7 +897,21 @@
 }
 
 @media (max-width: 1020px) {
-  .app-shell {
+  .skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: var(--teal-deep);
+  color: var(--mint-canvas);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-shell {
     padding: 16px;
   }
 
@@ -891,7 +934,21 @@
 }
 
 @media (max-width: 720px) {
-  .app-shell {
+  .skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: var(--teal-deep);
+  color: var(--mint-canvas);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-shell {
     padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
     gap: 12px;
   }
@@ -975,6 +1032,17 @@
     gap: 10px;
   }
 
+  .viewfinder-bar-left {
+    inline-size: 100%;
+    justify-content: space-between;
+  }
+
+  .mode-switch {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .viewfinder-bar-controls {
     inline-size: 100%;
     display: grid;
@@ -996,16 +1064,35 @@
   .btn,
   .btn-chip,
   .camera-select {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+
+  .mode-switch .btn-chip {
     min-block-size: 40px;
+  }
+
+  .size-slider {
+    min-block-size: 44px;
   }
 
   .color-swatch,
   .custom-color-picker,
   .custom-color-ring {
-    inline-size: 28px;
-    block-size: 28px;
-    min-inline-size: 28px;
-    min-block-size: 28px;
+    inline-size: 32px;
+    block-size: 32px;
+    min-inline-size: 32px;
+    min-block-size: 32px;
+  }
+}
+
+@media (forced-colors: active) {
+  .btn,
+  .guide-card,
+  .toolbar,
+  .viewfinder-bar,
+  .preview-stage {
+    border: 1px solid CanvasText;
   }
 }
 

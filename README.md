@@ -13,6 +13,9 @@
 
 - **100% On-Device Processing**: Camera access is requested only after selecting **Start Camera**, and all MediaPipe WASM and model assets run locally in the browser (`public/mediapipe/wasm` and `public/models/hand_landmarker.task`). Video tracks are released immediately when stopping the camera, closing the tab, or disconnecting hardware.
 - **Dual-Hand Studio Tracking**: Tracks up to two hands concurrently (`Hand 1` and `Hand 2`) with spatial channel matching (`matchHandsToChannels`), independent One Euro fingertip smoothing, and independent pinch hysteresis so both hands can draw simultaneously without cross-wiring.
+- **Two Studio Modes (`Draw` & `Shape`)**:
+  - **Draw Mode**: Smooth, corner-preserving air handwriting and freehand drawing (`refineFreehandPoints` trims pinch-release tail hooks and smooths curves without rounding sharp corners).
+  - **Shape Mode**: Draws a rough freehand stroke and automatically snaps recognizable geometric shapes (**Line**, **Circle**, **Ellipse**, **Triangle**, **Rectangle**, **Square**) on release in aspect-ratio-corrected space (`src/drawing/shapeRecognizer.ts`).
 - **Steady Pinch & Alignment**:
   - **One Euro Filter** (`src/tracking/smoothing.ts`) reduces hover jitter while keeping fast writing responsive, and resets on tracking loss so reacquiring a hand never draws a stray line.
   - **Normalized Pinch Hysteresis** (`src/tracking/pinchDetector.ts`) normalizes thumb-to-index distance by palm size (aspect-ratio corrected) with separate start (`0.34`) and release (`0.48`) thresholds.

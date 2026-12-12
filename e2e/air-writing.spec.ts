@@ -689,7 +689,7 @@ test.describe('Air Writing End-to-End Demo', () => {
 
     expect(layoutMetrics.scrollWidth).toBeLessThanOrEqual(layoutMetrics.innerWidth);
     expect(layoutMetrics.stageHeight).toBeGreaterThan(layoutMetrics.stageWidth);
-    expect(layoutMetrics.buttonHeight).toBeGreaterThanOrEqual(40);
+    expect(layoutMetrics.buttonHeight).toBeGreaterThanOrEqual(44);
 
     await page.evaluate(() => {
       let currentFrame: SyntheticLandmark[] | null = null;
@@ -741,5 +741,95 @@ test.describe('Air Writing End-to-End Demo', () => {
     await expect(page.getByTestId('stroke-count')).toHaveText('1');
     await page.getByRole('button', { name: 'Stop Camera' }).click();
     await context.close();
+  });
+
+  test('supports Shape mode snapping rough hand strokes into clean geometry', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const fakeGetUserMedia = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1280;
+        canvas.height = 720;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#072b2c';
+        ctx.fillRect(0, 0, 1280, 720);
+        return canvas.captureStream(30);
+      };
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia: fakeGetUserMedia },
+      });
+    });
+
+    await page.goto('/');
+    await page.evaluate(() => {
+      let currentFrame: SyntheticLandmark[] | null = null;
+      (
+        window as unknown as { __setShapeFrame?: (f: SyntheticLandmark[] | null) => void }
+      ).__setShapeFrame = (f) => {
+        currentFrame = f;
+      };
+      window.__AIR_WRITING_TEST_BRIDGE__?.setMockLandmarksProvider(() => currentFrame);
+    });
+
+    await page.getByRole('button', { name: 'Start Camera' }).first().click();
+    await expect(page.getByRole('button', { name: 'Stop Camera' })).toBeVisible();
+
+    // Switch to Shape mode
+    const shapeBtn = page.getByRole('button', { name: 'Shape' });
+    await shapeBtn.click();
+    await expect(shapeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('active-mode')).toHaveText('Shape');
+
+    // Draw a visually round circle on 16:9 canvas (aspect = 16/9)
+    const circlePts: Array<{ x: number; y: number }> = [];
+    const aspect = 16 / 9;
+    const radius = 0.2;
+    for (let i = 0; i <= 28; i += 1) {
+      const angle = (i / 28) * Math.PI * 2;
+      circlePts.push({
+        x: 0.5 + (Math.cos(angle) * radius) / aspect,
+        y: 0.5 + Math.sin(angle) * radius,
+      });
+    }
+
+    for (let i = 0; i < 4; i += 1) {
+      const hover = makeHandFrame(circlePts[0].x, circlePts[0].y, false);
+      await page.evaluate((f) => {
+        (window as unknown as { __setShapeFrame: (x: SyntheticLandmark[] | null) => void }).__setShapeFrame(f);
+        window.__AIR_WRITING_TEST_BRIDGE__?.processLandmarks(f, performance.now());
+      }, hover);
+      await page.waitForTimeout(16);
+    }
+
+    for (const pt of circlePts) {
+      const frame = makeHandFrame(pt.x, pt.y, true);
+      await page.evaluate((f) => {
+        (window as unknown as { __setShapeFrame: (x: SyntheticLandmark[] | null) => void }).__setShapeFrame(f);
+        window.__AIR_WRITING_TEST_BRIDGE__?.processLandmarks(f, performance.now());
+      }, frame);
+      await page.waitForTimeout(16);
+    }
+
+    for (let i = 0; i < 4; i += 1) {
+      const last = circlePts[circlePts.length - 1];
+      const release = makeHandFrame(last.x, last.y, false);
+      await page.evaluate((f) => {
+        (window as unknown as { __setShapeFrame: (x: SyntheticLandmark[] | null) => void }).__setShapeFrame(f);
+        window.__AIR_WRITING_TEST_BRIDGE__?.processLandmarks(f, performance.now());
+      }, release);
+      await page.waitForTimeout(16);
+    }
+
+    await expect(page.getByTestId('stroke-count')).toHaveText('1');
+    await expect(page.getByText('Snapped Circle')).toBeVisible();
+
+    const snappedKind = await page.evaluate(
+      () => window.__AIR_WRITING_TEST_BRIDGE__?.getState().strokes[0]?.shapeKind
+    );
+    expect(snappedKind).toBe('circle');
+    await page.getByRole('button', { name: 'Stop Camera' }).click();
   });
 });

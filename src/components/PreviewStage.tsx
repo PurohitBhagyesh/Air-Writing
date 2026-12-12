@@ -1,9 +1,20 @@
-import { Camera, FlipHorizontal2, Grid3x3, Hand, RefreshCw, SunMedium, Video } from 'lucide-react';
+import {
+  Camera,
+  FlipHorizontal2,
+  Grid3x3,
+  Hand,
+  Pencil,
+  RefreshCw,
+  Shapes,
+  SunMedium,
+  Video,
+} from 'lucide-react';
 import { useId, type RefObject } from 'react';
 import type {
   CameraDeviceOption,
   CameraErrorInfo,
   CameraStatus,
+  DrawingMode,
   StudioSettings,
   TrackingUiStatus,
 } from '../tracking/types';
@@ -18,12 +29,14 @@ export interface PreviewStageProps {
   cameras: readonly CameraDeviceOption[];
   selectedDeviceId: string;
   facingMode: 'user' | 'environment';
+  mode: DrawingMode;
   trackingUiStatus: TrackingUiStatus;
   studio: StudioSettings;
   hasArtwork: boolean;
   onStartCamera: () => void;
   onSwitchCamera: (deviceId: string) => void;
   onFlipFacing: () => void;
+  onModeChange: (next: DrawingMode) => void;
   onStudioChange: (next: StudioSettings) => void;
   onSaveSnapshot: () => void;
 }
@@ -38,12 +51,14 @@ export function PreviewStage({
   cameras,
   selectedDeviceId,
   facingMode,
+  mode,
   trackingUiStatus,
   studio,
   hasArtwork,
   onStartCamera,
   onSwitchCamera,
   onFlipFacing,
+  onModeChange,
   onStudioChange,
   onSaveSnapshot,
 }: PreviewStageProps) {
@@ -167,9 +182,28 @@ export function PreviewStage({
       )}
       </div>
 
-      <div className="viewfinder-bar" role="group" aria-label="Studio viewfinder options">
+      <div className="viewfinder-bar" role="group" aria-label="Studio mode and viewfinder options">
         <div className="viewfinder-bar-left">
-          <span className="viewfinder-bar-label">Viewfinder</span>
+          <div className="mode-switch" role="group" aria-label="Drawing mode">
+            <button
+              type="button"
+              className={`btn btn-chip${mode === 'draw' ? ' is-active' : ''}`}
+              aria-pressed={mode === 'draw'}
+              onClick={() => onModeChange('draw')}
+            >
+              <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
+              Draw
+            </button>
+            <button
+              type="button"
+              className={`btn btn-chip${mode === 'shape' ? ' is-active' : ''}`}
+              aria-pressed={mode === 'shape'}
+              onClick={() => onModeChange('shape')}
+            >
+              <Shapes size={16} strokeWidth={1.5} aria-hidden="true" />
+              Shape
+            </button>
+          </div>
           {cameras.length > 1 && (
             <div className="camera-select-wrap">
               <label className="visually-hidden" htmlFor={cameraSelectId}>

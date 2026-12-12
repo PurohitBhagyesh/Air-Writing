@@ -31,6 +31,7 @@ import type {
   CameraStatus,
   ContainerDimensions,
   DetectedHandInput,
+  DrawingMode,
   HandChannelId,
   HandChannelMode,
   HandCursorSnapshot,
@@ -51,6 +52,7 @@ export interface AirWritingTestBridge {
   setMockLandmarksProvider: (provider: (() => MockLandmarksInput) | null) => void;
   getState: () => {
     cameraStatus: CameraStatus;
+    mode: DrawingMode;
     strokeCount: number;
     hasActiveStroke: boolean;
     activeStrokeCount: number;
@@ -171,6 +173,7 @@ export function useAirWritingController({
     color: initialColor,
     size: initialSize,
   });
+  const [mode, setMode] = useState<DrawingMode>('draw');
   const [studio, setStudio] = useState<StudioSettings>(DEFAULT_STUDIO);
   const [strokeCount, setStrokeCount] = useState(0);
   const [activeStrokeCount, setActiveStrokeCount] = useState(0);
@@ -179,12 +182,18 @@ export function useAirWritingController({
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const brushRef = useRef<BrushSettings>(brush);
+  const modeRef = useRef<DrawingMode>(mode);
   const studioRef = useRef<StudioSettings>(studio);
   const uiStatusRef = useRef<TrackingUiStatus>(EMPTY_UI_STATUS);
 
   const updateBrush = useCallback((next: BrushSettings) => {
     brushRef.current = next;
     setBrush(next);
+  }, []);
+
+  const updateMode = useCallback((next: DrawingMode) => {
+    modeRef.current = next;
+    setMode(next);
   }, []);
 
   const updateStudio = useCallback((next: StudioSettings) => {
@@ -211,13 +220,13 @@ export function useAirWritingController({
   const dprRef = useRef<number>(1);
 
   const smoothersRef = useRef<Record<HandChannelId, PointSmoother>>({
-    hand1: new PointSmoother({ minCutoff: 1.5, beta: 0.09, dCutoff: 1.0 }),
-    hand2: new PointSmoother({ minCutoff: 1.5, beta: 0.09, dCutoff: 1.0 }),
+    hand1: new PointSmoother({ minCutoff: 1.1, beta: 0.14, dCutoff: 1.0 }),
+    hand2: new PointSmoother({ minCutoff: 1.1, beta: 0.14, dCutoff: 1.0 }),
   });
 
   const pinchDetectorsRef = useRef<Record<HandChannelId, PinchDetector>>({
-    hand1: new PinchDetector({ startThreshold: 0.34, endThreshold: 0.48, ratioSmoothing: 0.7 }),
-    hand2: new PinchDetector({ startThreshold: 0.34, endThreshold: 0.48, ratioSmoothing: 0.7 }),
+    hand1: new PinchDetector({ startThreshold: 0.34, endThreshold: 0.45, ratioSmoothing: 0.72 }),
+    hand2: new PinchDetector({ startThreshold: 0.34, endThreshold: 0.45, ratioSmoothing: 0.72 }),
   });
 
   const previousAnchorsRef = useRef<Record<HandChannelId, Point | null>>({
@@ -361,9 +370,28 @@ export function useAirWritingController({
     redrawCursor(trackingRef.current);
   }, [redrawArtwork, redrawCursor]);
 
+  const commitEndedStroke = useCallback((channel?: HandChannelId) => {
+    const { width, height } = containerSizeRef.current;
+    const aspectRatio = width > 0 && height > 0 ? width / height : 16 / 9;
+    const prevCount = strokeStateRef.current.strokes.length;
+    const endOpts = { mode: modeRef.current, aspectRatio };
+
+    strokeStateRef.current = channel
+      ? endStroke(strokeStateRef.current, channel, endOpts)
+      : endAllActiveStrokes(strokeStateRef.current, endOpts);
+
+    if (modeRef.current === 'shape' && strokeStateRef.current.strokes.length > prevCount) {
+      const latest = strokeStateRef.current.strokes[strokeStateRef.current.strokes.length - 1];
+      if (latest?.shapeKind) {
+        const label = latest.shapeKind.charAt(0).toUpperCase() + latest.shapeKind.slice(1);
+        setExportNotice(`Snapped ${label}`);
+      }
+    }
+  }, []);
+
   const handleTrackingDropped = useCallback(() => {
     if (hasAnyActiveStroke(strokeStateRef.current)) {
-      strokeStateRef.current = endAllActiveStrokes(strokeStateRef.current);
+      commitEndedStroke();
       syncStrokeCounts();
       redrawArtwork();
     }
@@ -379,7 +407,7 @@ export function useAirWritingController({
       syncUiStatus(EMPTY_TRACKING);
     }
     redrawCursor(EMPTY_TRACKING);
-  }, [redrawArtwork, redrawCursor, syncStrokeCounts, syncUiStatus]);
+  }, [commitEndedStroke, redrawArtwork, redrawCursor, syncStrokeCounts, syncUiStatus]);
 
   const processDetectedHands = useCallback(
     (detectedHands: readonly DetectedHandInput[], timestampMs = performance.now()) => {
@@ -449,7 +477,7 @@ export function useAirWritingController({
         const candidateIdx = assignments[channel];
         if (candidateIdx === null) {
           if (strokeStateRef.current.activeStrokes[channel]) {
-            strokeStateRef.current = endStroke(strokeStateRef.current, channel);
+            commitEndedStroke(channel);
             artworkDirty = true;
           }
           smoothersRef.current[channel].reset();
@@ -506,7 +534,7 @@ export function useAirWritingController({
           }
           artworkDirty = true;
         } else if (strokeStateRef.current.activeStrokes[channel]) {
-          strokeStateRef.current = endStroke(strokeStateRef.current, channel);
+          commitEndedStroke(channel);
           artworkDirty = true;
         }
       }
@@ -541,7 +569,7 @@ export function useAirWritingController({
 
       redrawCursor(snapshot);
     },
-    [handleTrackingDropped, redrawArtwork, redrawCursor, syncStrokeCounts, syncUiStatus]
+    [commitEndedStroke, handleTrackingDropped, redrawArtwork, redrawCursor, syncStrokeCounts, syncUiStatus]
   );
 
   const processLandmarks = useCallback(
@@ -939,6 +967,7 @@ export function useAirWritingController({
       },
       getState: () => ({
         cameraStatus,
+        mode: modeRef.current,
         strokeCount: strokeStateRef.current.strokes.length,
         hasActiveStroke: hasAnyActiveStroke(strokeStateRef.current),
         activeStrokeCount: getActiveStrokeCount(strokeStateRef.current),
@@ -965,6 +994,8 @@ export function useAirWritingController({
     selectedDeviceId,
     brush,
     setBrush: updateBrush,
+    mode,
+    setMode: updateMode,
     studio,
     setStudio: updateStudio,
     strokeCount,

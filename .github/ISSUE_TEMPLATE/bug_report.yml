@@ -1,0 +1,42 @@
+name: Bug Report
+description: Report a bug with hand tracking, drawing, Share Canvas rooms, audio, or mobile layout
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug in **Air Writing**! Please fill out the details below so we can reproduce and fix it quickly.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Area
+      options:
+        - Hand Tracking & Pinch Detection
+        - Draw / Shape Mode
+        - Share Canvas (Split Screen / QR / 6-Digit Room)
+        - Voice Mic & Chat
+        - Fullscreen Camera Studio
+        - Mobile / Phone Browser Support
+        - PNG / Snapshot Export
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, OS & Browser
+      placeholder: "e.g. iPhone 15 iOS 18 Safari / MacBook Chrome 131"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the issue and steps to reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.

@@ -1,0 +1,28 @@
+name: Feature or Game Idea
+description: Suggest a new drawing tool, shape, or fun game mode to play with friends
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Air Writing** is built for solo air-sketching and drawing games with friends! Share your idea below.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Idea Category
+      options:
+        - Fun with Friends / Mini-Games
+        - Brushes & Visual Effects
+        - Shape Recognition
+        - Hand Gestures & Precision
+        - Mobile UX
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would make drawing with friends even more fun?
+      description: Describe the feature, gesture, or room game mechanic you'd love to see.
+    validations:
+      required: true

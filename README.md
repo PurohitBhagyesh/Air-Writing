@@ -1,6 +1,6 @@
 # Air Writing
 
-**Air Writing** is an on-device browser camera studio that turns your index fingertips into virtual paintbrushes. Hold one or both hands in front of your webcam or mobile camera, pinch thumb and index finger to put the brush down, and release to move cleanly to another part of the canvas.
+**Air Writing** is a playful, on-device browser camera studio built for sketching in mid-air and having fun drawing with friends across desktop and phones. Hold one or both hands in front of your camera, pinch thumb and index finger to paint cleanly in the air, snap rough doodles into crisp geometry, or split the screen with a friend via a **6-digit code or QR code** to draw, talk, react, and chat together.
 
 ![React](https://img.shields.io/badge/React-19-01949a?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-01757a?style=flat-square)
@@ -92,6 +92,18 @@ npm run test:e2e
 
 ---
 
+## Draw & Have Fun with Friends (Share Canvas)
+
+1. Tap **Share Canvas** in the toolbar to open the split-screen studio.
+2. Select **Create Room (Max 2)** to get a **6-digit room code**, a scannable **QR code**, and a 1-tap **Share Link** (works cleanly on mobile phones via QR scan `?room=XXXXXX`).
+3. Your friend scans the QR code or enters the 6-digit code to join (`2/2 Live` max — a 3rd joiner is politely blocked).
+4. **Play together**:
+   - Switch between **Split** (side-by-side boards) and **Co-Draw** (draw on one shared canvas while keeping separate Undo history).
+   - Toggle **Mic On / Mute Mic** and **Audio On / Audio Muted** to talk live while sketching.
+   - Use **Live Chat** to talk or guess drawings, tap **Show Drawing** to drop your current artwork into chat, send floating reactions (`✨`, `🔥`, `👏`, `😂`, `❤️`), generate a random **Prompt**, and race a **60s** timer.
+
+---
+
 ## Documentation
 
 - [Architecture & Tracking Pipeline](docs/ARCHITECTURE.md)
@@ -102,31 +114,43 @@ npm run test:e2e
 ## Project Structure
 
 ```text
-├── .github/workflows/ci.yml          # CI checks (lint, typecheck/build, unit tests)
-├── docs/ARCHITECTURE.md              # Tracking, coordinate math, caching, and lifecycle docs
-├── e2e/air-writing.spec.ts           # Playwright E2E tests (desktop HELLO, dual-hand, mobile, disconnect)
+├── .github/
+│   ├── CODEOWNERS
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   ├── ISSUE_TEMPLATE/               # Bug report & feature/game idea YAML forms
+│   └── workflows/ci.yml              # CI (lint, build, Vitest unit, Playwright E2E)
+├── docs/ARCHITECTURE.md              # Tracking, coordinate math, caching, and WebRTC P2P rooms
+├── e2e/air-writing.spec.ts           # Playwright E2E tests (HELLO, dual-hand, shape, fullscreen, Share Canvas)
 ├── public/
 │   ├── mediapipe/wasm/               # Local MediaPipe WASM runtime (synced on npm install)
 │   └── models/hand_landmarker.task   # Local MediaPipe Hand Landmarker model
 ├── scripts/setup-mediapipe.mjs       # Postinstall script copying MediaPipe WASM into public/
 └── src/
     ├── __tests__/                    # Vitest unit & component tests
+    ├── collab/
+    │   ├── prompts.ts                # Curated drawing game prompts & 6-digit room code helpers
+    │   ├── qr.ts                     # Offline QR & shareable ?room=XXXXXX invite URL generator
+    │   ├── roomTransport.ts          # Dual PeerJS WebRTC (data + mic audio) & BroadcastChannel transport
+    │   └── types.ts                  # Room state, wire messages, chat, and reaction types
     ├── components/
     │   ├── BrushColorControl.tsx     # Shared ink swatch & custom color picker control
-    │   ├── FullscreenDock.tsx        # Collapsible bottom options slider for fullscreen mode
-    │   ├── PreviewStage.tsx          # Video stage, dual canvases, viewfinder bar, error/status overlays
-    │   └── Toolbar.tsx               # Camera, ink, size, undo/redo/clear/copy/download controls
+    │   ├── FullscreenDock.tsx        # Centered 3-symbol camera bar + collapsible options slider
+    │   ├── PreviewStage.tsx          # Edge-to-edge video stage, dual canvases, viewfinder bar, overlays
+    │   ├── ShareRoomPanel.tsx        # Split-screen friend board, QR/code invite, chat, mic & fun controls
+    │   └── Toolbar.tsx               # Camera, ink, size, undo/redo/clear/export & Share Canvas controls
     ├── drawing/
     │   ├── palette.ts                # Preset brush color swatches
-    │   └── strokeEngine.ts           # Stroke state, dual-hand cursors, studio overlays, PNG/snapshot export
+    │   ├── shapeRecognizer.ts        # Geometric shape recognizer & freehand corner refiner
+    │   └── strokeEngine.ts           # Stroke state, optical crosshair cursors, PNG/snapshot export
     ├── hooks/
-    │   └── useAirWritingController.ts # Camera lifecycle, throttled rAF loop, dual-hand orchestration
+    │   ├── useAirWritingController.ts # Camera lifecycle, throttled rAF loop, dual-hand & Co-Draw sync
+    │   └── useShareRoom.ts           # 2-person room session, WebRTC voice, chat, prompts & timer
     └── tracking/
         ├── cameraErrors.ts           # Browser camera error & disconnect recovery mapping
         ├── coordinates.ts            # Mirrored & object-fit: cover coordinate mapping
         ├── handTracker.ts            # MediaPipe HandLandmarker wrapper (numHands: 2)
         ├── multiHandMatcher.ts       # Spatial slot matching for stable dual-hand tracking
-        ├── pinchDetector.ts          # Palm-normalized pinch detector with hysteresis
-        ├── smoothing.ts              # 1D/2D One Euro Filter
+        ├── pinchDetector.ts          # Palm-normalized asymmetric pinch detector
+        ├── smoothing.ts              # Coupled 2D radial One Euro filter, deadzone & outlier guard
         └── types.ts                  # Shared TypeScript interfaces
 ```

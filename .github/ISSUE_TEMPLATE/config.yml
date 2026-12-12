@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Project README & Controls
+    url: https://github.com/PurohitBhagyesh/Air-Writing#readme
+    about: Learn how to draw in the air and host 2-person Share Canvas rooms.
+  - name: Architecture & Tracking Docs
+    url: https://github.com/PurohitBhagyesh/Air-Writing/blob/main/docs/ARCHITECTURE.md
+    about: Deep dive into MediaPipe tracking, pinch hysteresis, and WebRTC P2P rooms.
